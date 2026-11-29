@@ -68,3 +68,45 @@ describe("validateDocument", () => {
     expect(result.lexiconVersion).toBe("sha256:test");
   });
 });
+
+describe("중국어·일본어 문서", () => {
+  const cjk: LexiconEntry[] = [
+    { termId: "is-zh", slug: "image-sensor", text: "图像传感器", kind: "canonical" },
+    { termId: "sensor-zh", slug: "sensor", text: "传感器", kind: "canonical" },
+    { termId: "is-ja", slug: "image-sensor", text: "イメージセンサー", kind: "canonical" },
+    { termId: "lock", slug: "lock", text: "ロック", kind: "canonical" },
+    { termId: "sensa", slug: "sensor", text: "センサ", kind: "forbidden" },
+    { termId: "api", slug: "api", text: "API", kind: "canonical" },
+    { termId: "kichi", slug: "kichi", text: "𠮷野", kind: "canonical" },
+  ];
+  const matched = (document: string) =>
+    validateDocument(document, cjk, { extractUnregistered: false, includeHighlights: true, format: "plain" })
+      .highlights!.map((highlight) => highlight.text);
+
+  test("띄어쓰기 없는 한자·히라가나 사이에서도 용어를 찾는다", () => {
+    expect(matched("使用图像传感器的分辨率")).toEqual(["图像传感器"]);
+    expect(matched("这个传感器很好")).toEqual(["传感器"]);
+    expect(matched("イメージセンサーの解像度")).toEqual(["イメージセンサー"]);
+    expect(matched("画像センサ。")).toEqual(["センサ"]);
+    expect(matched("使用API接口")).toEqual(["API"]);
+  });
+
+  test("가타카나 복합어 안쪽은 매칭하지 않는다", () => {
+    expect(matched("ブロックを解除")).toEqual([]);
+    expect(matched("センサーを交換")).toEqual([]);
+  });
+
+  test("영문·한글 경계 규칙은 그대로다", () => {
+    expect(matched("XAPI와")).toEqual([]);
+  });
+
+  test("반각 가타카나도 저장된 표기와 같은 결과로 정규화한다", () => {
+    expect(matched("ｲﾒｰｼﾞｾﾝｻｰの解像度")).toEqual(["ｲﾒｰｼﾞｾﾝｻｰ"]);
+  });
+
+  test("서로게이트 쌍 한자 앞뒤 경계를 글자로 읽는다", () => {
+    expect(matched("𠮷野家")).toEqual(["𠮷野"]);
+    // 𝐀(U+1D400)도 서로게이트 쌍이다. 앞 글자를 잘못 읽으면 단어 안쪽 매칭을 허용한다.
+    expect(matched("𝐀API")).toEqual([]);
+  });
+});

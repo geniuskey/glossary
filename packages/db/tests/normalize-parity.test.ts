@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 test("저장된 정규화 컬럼이 engine 함수 출력과 정확히 일치한다", async () => {
-  const inputs = ["Auto Exposure", "White Balance", "MIPI Rx", "이미지 센서", "IMX999"];
+  const inputs = ["Auto Exposure", "White Balance", "MIPI Rx", "이미지 센서", "IMX999", "イメージ・センサー", "ｲﾒｰｼﾞｾﾝｻｰ", "图像 传感器"];
 
   await db.insert(termSurfaces).values(
     inputs.map((text) => ({ termId, text, kind: "alias" as const, ...surfaceKeys(text) })),

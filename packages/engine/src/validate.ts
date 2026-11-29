@@ -136,9 +136,34 @@ function isWordChar(value: string | undefined): boolean {
   return Boolean(value && WORD_CHAR.test(value));
 }
 
+// 중국어·일본어는 띄어쓰기가 없어서 "용어 앞뒤에 글자가 붙으면 거부"를 그대로 쓰면
+// `使用图像传感器的`, `イメージセンサーの` 같은 거의 모든 문장에서 매칭이 0건이 된다
+// (에러 없이). 그래서 한자·히라가나와 맞닿은 경계는 검사하지 않는다. 가타카나끼리는
+// 외래어 복합어 안쪽 오탐(`ブロック` 안의 `ロック`, `センサー` 안의 `センサ`)이 커서
+// 영문·한글처럼 경계를 지킨다 — 대신 `イメージセンサー` 안의 `センサー`는 놓친다.
+// 장음 부호 ー는 Script=Common이라 Script_Extensions로 가타카나에 붙인다.
+type BoundaryClass = "spaced" | "katakana" | "unspaced";
+const KATAKANA_CHAR = /^\p{Script_Extensions=Katakana}$/u;
+const UNSPACED_CHAR = /^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}]$/u;
+function boundaryClass(value: string | undefined): BoundaryClass | null {
+  if (!value || !isWordChar(value)) return null;
+  if (KATAKANA_CHAR.test(value)) return "katakana";
+  if (UNSPACED_CHAR.test(value)) return "unspaced";
+  return "spaced";
+}
+
+function joinsWord(left: string | undefined, right: string | undefined): boolean {
+  const a = boundaryClass(left);
+  return a !== null && a !== "unspaced" && a === boundaryClass(right);
+}
+
 function previousCodePoint(text: string, offset: number): string | undefined {
   if (offset <= 0) return undefined;
-  const point = text.codePointAt(offset - 1);
+  // CJK 확장 B 이후 한자(𠮷 등)는 서로게이트 쌍이다. offset-1만 읽으면 짝 없는 하위
+  // 서로게이트가 나와 글자가 아닌 것으로 판정된다.
+  const low = text.charCodeAt(offset - 1);
+  const at = low >= 0xdc00 && low <= 0xdfff && offset >= 2 ? offset - 2 : offset - 1;
+  const point = text.codePointAt(at);
   if (point === undefined) return undefined;
   return String.fromCodePoint(point);
 }
@@ -153,11 +178,8 @@ function hasAllowedKoreanParticle(text: string, offset: number): boolean {
 }
 
 function passesBoundary(text: string, start: number, end: number): boolean {
-  const previous = previousCodePoint(text, start);
-  if (isWordChar(previous)) return false;
-
-  const next = nextCodePoint(text, end);
-  if (!isWordChar(next)) return true;
+  if (joinsWord(previousCodePoint(text, start), nextCodePoint(text, start))) return false;
+  if (!joinsWord(previousCodePoint(text, end), nextCodePoint(text, end))) return true;
 
   // Korean particles are intentionally accepted after a matched term. This lets
   // "이미지센서의" and "AE는" validate without accepting a longer unknown word.
@@ -228,12 +250,26 @@ function inRange(ranges: readonly SourceRange[], offset: number): boolean {
   return ranges.some((range) => offset >= range.start && offset < range.end);
 }
 
+// NFKC는 글자 하나씩이 아니라 결합 문자까지 묶어서 적용해야 normalizeSurface(문자열
+// 전체 NFKC)와 같은 결과가 난다. 반각 `ｼﾞ`를 글자별로 바꾸면 `シ`+결합 탁점으로 남아
+// 저장된 `ジ`와 조용히 어긋난다 — `ｲﾒｰｼﾞｾﾝｻｰ`가 등록 표기와 같아도 매칭 0건이었다.
+// 한글 옛 자모(L+V+T)의 조합도 같은 이유로 묶는다.
+const JOINS_PREVIOUS = /^[\p{M}\uff9e\uff9f\u1160-\u11ff\ud7b0-\ud7ff]$/u;
+function projectionUnits(document: string): string[] {
+  const units: string[] = [];
+  for (const point of Array.from(document)) {
+    if (units.length > 0 && JOINS_PREVIOUS.test(point)) units[units.length - 1] += point;
+    else units.push(point);
+  }
+  return units;
+}
+
 function projectDocument(document: string, excluded: readonly SourceRange[]): Array<ProjectedChar | null> {
   const projected: Array<ProjectedChar | null> = [];
   let offset = 0;
   let blocked = false;
 
-  for (const original of Array.from(document)) {
+  for (const original of projectionUnits(document)) {
     const end = offset + original.length;
     if (inRange(excluded, offset)) {
       blocked = true;
