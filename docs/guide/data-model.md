@@ -75,7 +75,7 @@
 | `id` | uuid | PK |
 | `term_id` | uuid | → `terms.id` (ON DELETE CASCADE) |
 | `text` | text | `"Auto Exposure"`, `"AE"`, `"자동노출"`, `"오토익스포저"` |
-| `lang` | enum | `en` \| `ko` \| `neutral` |
+| `lang` | enum | `en` \| `ko` \| `ja` \| `zh` \| `neutral`. 서버가 text로 판정하고, 한자만 있는 표기에서만 요청의 `zh`/`ja`를 받는다 |
 | `kind` | enum | `canonical` \| `abbreviation` \| `full_name` \| `alias` \| `discouraged` \| `forbidden` |
 | `case_sensitive` | boolean | `"AE"`처럼 대소문자가 의미 있으면 true |
 | `norm_loose` | text | 정규화 키 — 구분자 전부 제거 (`autoexposure`) |

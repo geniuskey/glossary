@@ -30,7 +30,7 @@ import { TERM_DOMAIN_TEXT_MAX, TERM_MARKDOWN_MAX, TERM_NAME_MAX, TERM_SLUG_MAX }
 import type { AssignableUser } from "@/lib/terms/owners";
 import type { BusinessCategoryOption } from "@/lib/terms/categories";
 import { slugify, slugValidationMessage } from "@/lib/terms/slug";
-import { inferSurfaceLang } from "@/lib/terms/surface-language";
+import { inferSurfaceLang, needsSurfaceLangChoice } from "@/lib/terms/surface-language";
 import { normalizeTags } from "@/lib/terms/tags";
 import { cx } from "@/lib/ui/format";
 
@@ -85,7 +85,7 @@ export function TermForm({
     const source = initial ?? newTermFormState();
     return {
       ...source,
-      surfaces: source.surfaces.map((surface) => ({ ...surface, lang: inferSurfaceLang(surface.text) })),
+      surfaces: source.surfaces.map((surface) => ({ ...surface, lang: inferSurfaceLang(surface.text, surface.lang) })),
     };
   });
   const [saving, setSaving] = useState(false);
@@ -229,6 +229,12 @@ export function TermForm({
     setWarnings([]);
     setSaveToast(null);
     if (field === "fullNameEn" || field === "fullNameKo") setShowFullNameFields(true);
+  }
+
+  // 한자만 있는 표기는 문자열로 중국어·일본어를 가를 수 없어 이 경우에만 직접 고른다.
+  function setSurfaceLang(index: number, lang: string) {
+    setForm((f) => ({ ...f, surfaces: f.surfaces.map((surface, i) => i === index ? { ...surface, lang: inferSurfaceLang(surface.text, lang) } : surface) }));
+    setWarnings([]);
   }
 
   function removeSurface(index: number) {
@@ -668,6 +674,19 @@ export function TermForm({
                       <li key={index} className={cx("inline-flex max-w-full items-center gap-1 rounded-lg border py-0.5 pl-2.5 pr-0.5 text-xs font-medium", SURFACE_BADGE_TONE[surface.kind])}>
                         <span className="min-w-0 break-all">{surface.text}</span>
                         <span className="shrink-0 text-[10px] opacity-75">{SURFACE_KIND_LABEL[surface.kind as keyof typeof SURFACE_KIND_LABEL] ?? "추가 표기"}</span>
+                        {needsSurfaceLangChoice(surface.text) && (
+                          <select
+                            aria-label={`${surface.text} 표기 언어`}
+                            value={surface.lang === "zh" || surface.lang === "ja" ? surface.lang : ""}
+                            onChange={(event) => setSurfaceLang(index, event.target.value)}
+                            disabled={locked}
+                            className="h-6 shrink-0 rounded-md border border-current/30 bg-transparent px-1 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <option value="">언어 미지정</option>
+                            <option value="zh">중국어</option>
+                            <option value="ja">일본어</option>
+                          </select>
+                        )}
                         <button
                           type="button"
                           aria-label={(surface.text || "추가 표기 " + (index + 1)) + " 삭제"}

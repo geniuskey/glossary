@@ -10,7 +10,7 @@ import {
 import { deriveSurfaces } from "./surfaces";
 import { inferSurfaceLang } from "./surface-language";
 import { slugify, slugValidationMessage } from "./slug";
-import { BUSINESS_CATEGORIES } from "./enums";
+import { BUSINESS_CATEGORIES, SURFACE_LANGS } from "./enums";
 import { TERM_QUALITY_PROFILES } from "@/lib/workspace/term-quality-values";
 import { normalizeTags } from "./tags";
 
@@ -21,12 +21,12 @@ import { normalizeTags } from "./tags";
 // 잠식한다. text/nameEn/nameKo/fullNameEn/fullNameKo/domain 각 항목에 trim을 건다.
 export const surfaceInputSchema = z.object({
   text: z.string().trim().min(1).max(TERM_NAME_MAX),
-  // 이전 API 요청의 lang은 호환을 위해 받되 신뢰하지 않는다. 문자열이 항상
-  // 단일 진실 공급원이 되어 T/O를 ko로 저장하는 모순을 원천 차단한다.
-  lang: z.enum(["en", "ko", "neutral"]).optional(),
+  // lang은 한자만 있는 표기의 zh/ja 구분에만 쓰고, 그 밖에는 문자열로 다시 판정한다.
+  // 문자열이 단일 진실 공급원이 되어 T/O를 ko로 저장하는 모순을 원천 차단한다.
+  lang: z.enum(SURFACE_LANGS).optional(),
   kind: z.enum(["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"]),
   caseSensitive: z.boolean().optional(),
-}).transform((surface) => ({ ...surface, lang: inferSurfaceLang(surface.text) }));
+}).transform((surface) => ({ ...surface, lang: inferSurfaceLang(surface.text, surface.lang) }));
 
 // R117: 표준명/풀네임은 nullable이다. `.min(1).optional()`만으로는 "값을
 // 지운다"를 표현할 방법이 없다 — 빈 문자열은 400이고, 필드를 빼면 PATCH에서는

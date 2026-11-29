@@ -470,6 +470,13 @@
       "when": 1794960553352,
       "tag": "0066_plain_puff_adder",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795956669310,
+      "tag": "0067_surface_lang_ja_zh",
+      "breakpoints": true
     }
   ]
 }

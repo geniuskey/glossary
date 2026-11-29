@@ -13,7 +13,7 @@ const nullableText = z.string().nullable();
 
 export const syncSurfaceSchema = z.object({
   text: z.string().min(1),
-  lang: z.enum(["en", "ko", "neutral"]),
+  lang: z.enum(["en", "ko", "ja", "zh", "neutral"]),
   kind: z.enum(["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"]),
   caseSensitive: z.boolean(),
 });

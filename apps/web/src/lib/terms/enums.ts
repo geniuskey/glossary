@@ -19,7 +19,7 @@ export const TERM_STATUSES = ["draft", "active"] as const;
 // 정규화 키+kind 기준으로 중복 제거한다.
 export const EXPLICIT_SURFACE_KINDS = ["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"] as const;
 
-export const SURFACE_LANGS = ["en", "ko", "neutral"] as const;
+export const SURFACE_LANGS = ["en", "ko", "ja", "zh", "neutral"] as const;
 
 // 업무 분류 key는 관리자 화면에서 추가할 수 있다. 위 배열은 새 설치의 기본값일
 // 뿐 전체 유니온이 아니므로, 런타임 타입은 string으로 둔다.

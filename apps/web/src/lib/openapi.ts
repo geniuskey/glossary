@@ -113,7 +113,7 @@ export const openApiSpec = {
           status: statusInputSchema,
           surfaces: { type: "array", maxItems: 100, items: { type: "object", required: ["text", "kind"], properties: {
             text: { type: "string", minLength: 1, maxLength: 500 },
-            lang: { type: "string", enum: ["en", "ko", "neutral"], description: "호환용 입력. 서버가 text에서 다시 판정합니다." },
+            lang: { type: "string", enum: ["en", "ko", "ja", "zh", "neutral"], description: "한자만 있는 표기의 zh/ja 구분에만 쓰입니다. 그 밖에는 서버가 text에서 다시 판정합니다." },
             kind: { type: "string", enum: ["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"] },
             caseSensitive: { type: "boolean" },
           } } },
@@ -151,7 +151,7 @@ export const openApiSpec = {
         properties: {
           id: { type: "string", format: "uuid" },
           text: { type: "string" },
-          lang: { type: "string", enum: ["en", "ko", "neutral"] },
+          lang: { type: "string", enum: ["en", "ko", "ja", "zh", "neutral"] },
           kind: {
             type: "string",
             enum: ["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"],
@@ -250,7 +250,7 @@ export const openApiSpec = {
           definitionMd: { type: "string", maxLength: 100000 },
           bodyMd: { type: "string", maxLength: 100000 },
           surfaces: { type: "array", maxItems: 100, items: { type: "object", required: ["text", "kind"], properties: {
-            text: { type: "string", minLength: 1, maxLength: 500 }, lang: { type: "string", enum: ["en", "ko", "neutral"] },
+            text: { type: "string", minLength: 1, maxLength: 500 }, lang: { type: "string", enum: ["en", "ko", "ja", "zh", "neutral"] },
             kind: { type: "string", enum: ["canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden"] },
             caseSensitive: { type: "boolean" },
           } } },

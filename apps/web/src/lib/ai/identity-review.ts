@@ -5,6 +5,7 @@ import { aiSuggestionDecisions, identityReviewSuggestions, surfaceKeys, termRevi
 import { getDb } from "@/lib/db";
 import { displayName } from "@/lib/ui/format";
 import { inferSurfaceLang } from "@/lib/terms/surface-language";
+import { SURFACE_LANGS, type SurfaceLangLiteral } from "@/lib/terms/enums";
 import { getTermByIdOrSlug, type TermDetail } from "@/lib/terms/query";
 import { pickExplicitSurfaces } from "@/lib/terms/surfaces";
 import { currentRevisionNumber, updateTerm, type UpdateTermResult } from "@/lib/terms/update";
@@ -34,7 +35,7 @@ export type IdentityAction = typeof IDENTITY_ACTIONS[number];
 export interface IdentitySurfaceValue {
   id?: string;
   text: string;
-  lang: "en" | "ko" | "neutral";
+  lang: SurfaceLangLiteral;
   kind: IdentitySurfaceKind;
 }
 
@@ -103,6 +104,10 @@ interface RawSurface {
   text?: unknown;
   lang?: unknown;
   kind?: unknown;
+}
+
+function surfaceLangOf(value: string): SurfaceLangLiteral {
+  return (SURFACE_LANGS as readonly string[]).includes(value) ? value as SurfaceLangLiteral : "neutral";
 }
 
 function hasHangul(value: string): boolean {
@@ -229,7 +234,7 @@ export function detectIdentityIssues(term: IdentityTermInput): IdentityFinding[]
     rows.push(surface);
     surfacesByKey.set(key, rows);
 
-    const inferredLang = inferSurfaceLang(surface.text);
+    const inferredLang = inferSurfaceLang(surface.text, surface.lang);
     if (surface.lang !== "neutral" && surface.lang !== inferredLang) {
       addFinding(findings, "surface", `language-${surface.id ?? key}`, "warning", `추가 표기 “${surface.text}”의 언어 분류가 실제 문자와 맞지 않습니다.`);
     }
@@ -260,7 +265,7 @@ function normalizeSurfaceValue(raw: RawSurface, current: readonly IdentitySurfac
   return {
     ...(action !== "add" && matched?.id ? { id: matched.id } : {}),
     text,
-    lang: inferSurfaceLang(text),
+    lang: inferSurfaceLang(text, typeof raw.lang === "string" ? raw.lang : matched?.lang),
     kind: raw.kind as IdentitySurfaceKind,
   };
 }
@@ -449,7 +454,7 @@ function storedSuggestions(value: unknown): IdentityReviewSuggestion[] {
       const surface: IdentitySurfaceValue = {
         ...(typeof rawSurface.id === "string" ? { id: rawSurface.id } : {}),
         text: rawSurface.text.trim().slice(0, 500),
-        lang: inferSurfaceLang(rawSurface.text),
+        lang: inferSurfaceLang(rawSurface.text, typeof rawSurface.lang === "string" ? rawSurface.lang : null),
         kind: rawSurface.kind as IdentitySurfaceKind,
       };
       return [{ id: row.id, field: "surface", action: row.action as IdentityAction, value: surface, reason: row.reason, confidence: normalizedConfidence(row.confidence), sources: storedSources(row.sources) }];
@@ -527,7 +532,7 @@ function termInput(term: {
     surfaces: term.surfaces.map((surface) => ({
       id: surface.id,
       text: surface.text,
-      lang: surface.lang === "en" || surface.lang === "ko" ? surface.lang : "neutral",
+      lang: surfaceLangOf(surface.lang),
       kind: surface.kind as IdentitySurfaceKind,
     })),
   };
@@ -613,7 +618,7 @@ export async function listIdentityReviewCandidatePage(
   const surfacesByTerm = new Map<string, IdentitySurfaceValue[]>();
   for (const row of surfaceRows) {
     const list = surfacesByTerm.get(row.termId) ?? [];
-    list.push({ id: row.id, text: row.text, lang: row.lang === "en" || row.lang === "ko" ? row.lang : "neutral", kind: row.kind as IdentitySurfaceKind });
+    list.push({ id: row.id, text: row.text, lang: surfaceLangOf(row.lang), kind: row.kind as IdentitySurfaceKind });
     surfacesByTerm.set(row.termId, list);
   }
   const duplicateNorms = new Set(duplicateGroups.filter((row) => row.termCount > 1).map((row) => row.normLoose));
@@ -810,7 +815,7 @@ function overrideSuggestion(suggestion: IdentityReviewSuggestion, value: unknown
     if (!value || typeof value !== "object") throw new Error("INVALID_IDENTITY_VALUE");
     const surface = value as Record<string, unknown>;
     if (typeof surface.text !== "string" || typeof surface.kind !== "string" || !IDENTITY_SURFACE_KINDS.includes(surface.kind as IdentitySurfaceKind)) throw new Error("INVALID_IDENTITY_VALUE");
-    return { ...suggestion, value: { ...(typeof surface.id === "string" ? { id: surface.id } : {}), text: surface.text.trim(), lang: inferSurfaceLang(surface.text), kind: surface.kind as IdentitySurfaceKind } };
+    return { ...suggestion, value: { ...(typeof surface.id === "string" ? { id: surface.id } : {}), text: surface.text.trim(), lang: inferSurfaceLang(surface.text, typeof surface.lang === "string" ? surface.lang : null), kind: surface.kind as IdentitySurfaceKind } };
   }
   if (typeof value !== "string" || !value.trim()) throw new Error("INVALID_IDENTITY_VALUE");
   return { ...suggestion, value: value.trim().slice(0, 500) };
@@ -902,7 +907,7 @@ export async function applyIdentitySuggestion(input: ApplyIdentitySuggestionInpu
       nameKo: result.term.nameKo,
       fullNameEn: result.term.fullNameEn,
       fullNameKo: result.term.fullNameKo,
-      surfaces: result.surfaces.map((surface) => ({ id: surface.id, text: surface.text, lang: surface.lang as "en" | "ko" | "neutral", kind: surface.kind as IdentitySurfaceKind })),
+      surfaces: result.surfaces.map((surface) => ({ id: surface.id, text: surface.text, lang: surfaceLangOf(surface.lang), kind: surface.kind as IdentitySurfaceKind })),
     }),
     suggestions: remaining,
     uncertainties: [],

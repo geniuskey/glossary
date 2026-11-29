@@ -176,8 +176,10 @@ test("상시 설명은 물음표 도움말로 대체하고 hover와 keyboard foc
   expect(code).not.toContain('<p className={compact ? "text-[11px] text-ink-3"');
 });
 
-test("표기 언어는 직접 선택하지 않고 문자열로 자동 판정한다", () => {
+test("표기 언어는 문자열로 자동 판정하고, 한자만 있는 표기에서만 중국어·일본어를 고른다", () => {
   expect(code).toContain("inferSurfaceLang(text)");
+  expect(code).toContain("{needsSurfaceLangChoice(surface.text) && (");
+  expect(code).toContain("inferSurfaceLang(surface.text, lang)");
   expect(code).not.toContain("surfaceBatchLang");
   expect(code).not.toContain("추가할 표기의 언어");
   expect(code).not.toContain("SURFACE_LANGS.map((lang)");

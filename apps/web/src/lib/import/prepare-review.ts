@@ -91,7 +91,7 @@ export async function prepareReview(parsed: ParseResult, options: SplitOptions, 
       row.errors.push("병합 대상이 변경되었습니다. AI 중복 검토를 다시 실행하고 대상을 선택해 주세요."); continue;
     }
     const merged = termInputSchema.safeParse(mergeContent({ ...existing, definitionMd: existing.definitionMd ?? "", bodyMd: existing.bodyMd ?? "", category: existing.categories,
-      surfaces: existing.surfaces.map((s) => ({ ...s, lang: inferSurfaceLang(s.text) })) }, input));
+      surfaces: existing.surfaces.map((s) => ({ ...s, lang: inferSurfaceLang(s.text, s.lang) })) }, input));
     if (!merged.success) { row.errors.push(...merged.error.issues.map((i) => i.message)); continue; }
     inputs.set(row.rowNumber, { ...merged.data, qualityProfile: existing.qualityProfile });
     row.reasons.push(`기존 /${existing.slug} 용어로 합칩니다. 새 URL을 만들지 않습니다.`);

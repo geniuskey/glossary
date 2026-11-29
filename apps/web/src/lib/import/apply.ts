@@ -30,7 +30,7 @@ function displayName(row: ImportRow): string {
 
 interface RowSurface {
   text: string;
-  lang: "en" | "ko" | "neutral";
+  lang: "en" | "ko" | "ja" | "zh" | "neutral";
   kind: "canonical" | "abbreviation" | "full_name" | "alias" | "discouraged" | "forbidden";
 }
 

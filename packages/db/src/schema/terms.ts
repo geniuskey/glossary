@@ -54,7 +54,7 @@ export const surfaceKindEnum = pgEnum("surface_kind", [
   "canonical", "abbreviation", "full_name", "alias", "discouraged", "forbidden",
 ]);
 
-export const surfaceLangEnum = pgEnum("surface_lang", ["en", "ko", "neutral"]);
+export const surfaceLangEnum = pgEnum("surface_lang", ["en", "ko", "ja", "zh", "neutral"]);
 
 export const termRelationTypeEnum = pgEnum("term_relation_type", [
   "related_to", "is_a", "part_of", "used_in", "prerequisite_of", "replaces",

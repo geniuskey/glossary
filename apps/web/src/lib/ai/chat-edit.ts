@@ -67,7 +67,7 @@ export async function proposeChatEdit(config: AiRuntimeConfig, question: string,
     nameEn: term.nameEn, nameKo: term.nameKo, fullNameEn: term.fullNameEn, fullNameKo: term.fullNameKo,
     definitionMd: term.definitionMd ?? "", bodyMd: term.bodyMd ?? "", domain: term.domain,
     category: term.categories, tags: term.tags,
-    surfaces: pickExplicitSurfaces(term, term.surfaces).map(({ text, kind, caseSensitive }) => ({ text, kind, caseSensitive, lang: inferSurfaceLang(text) })),
+    surfaces: pickExplicitSurfaces(term, term.surfaces).map(({ text, kind, caseSensitive, lang }) => ({ text, kind, caseSensitive, lang: inferSurfaceLang(text, lang) })),
   };
   if ((term.bodyMd?.length ?? 0) > 20_000) return { answer: `“${term.nameKo || term.nameEn}”의 본문이 길어 전체 편집 화면에서 수정해야 합니다. [용어 편집](/edit/${term.slug})` };
   const raw = await completeAi(config, [

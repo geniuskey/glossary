@@ -120,7 +120,7 @@ export function buildTermPayload(form: TermFormState, expectedRevision?: number)
       .filter((s) => s.text.trim().length > 0)
       .map((s) => {
         const text = s.text.trim();
-        return { text, lang: inferSurfaceLang(text), kind: s.kind };
+        return { text, lang: inferSurfaceLang(text, s.lang), kind: s.kind };
       }),
   };
 
