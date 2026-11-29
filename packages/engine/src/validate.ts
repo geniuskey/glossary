@@ -419,10 +419,11 @@ const ENGLISH_FUNCTION_WORDS = new Set([
   "of", "on", "or", "the", "this", "that", "to", "was", "were", "with",
 ]);
 
-function hasKoreanSentenceContext(document: string, start: number, end: number): boolean {
-  const before = document.slice(Math.max(0, start - 120), start).split(/[.!?\r\n]/).at(-1) ?? "";
-  const after = document.slice(end, Math.min(document.length, end + 120)).split(/[.!?\r\n]/)[0] ?? "";
-  return /[가-힣]/.test(before + after);
+// 한국어뿐 아니라 중국어·일본어 문장 속의 영문 단어도 원어 병기일 가능성이 높다.
+function hasNonLatinSentenceContext(document: string, start: number, end: number): boolean {
+  const before = document.slice(Math.max(0, start - 120), start).split(/[.!?。！？\r\n]/).at(-1) ?? "";
+  const after = document.slice(end, Math.min(document.length, end + 120)).split(/[.!?。！？\r\n]/)[0] ?? "";
+  return /[가-힣\p{Script=Han}\u3041-\u30ff]/u.test(before + after);
 }
 
 function isEnglishCandidate(document: string, text: string, start: number, end: number): boolean {
@@ -436,8 +437,32 @@ function isEnglishCandidate(document: string, text: string, start: number, end: 
     || /[a-z][A-Z]/.test(text) || /[A-Za-z]\d/.test(text)) return true;
   // A plain single English word is useful in Korean prose, but English prose
   // must not turn into a glossary candidate for every word.
-  return hasKoreanSentenceContext(document, start, end);
+  return hasNonLatinSentenceContext(document, start, end);
 }
+
+// 중국어·일본어는 형태소 분석 없이 단어를 자를 수 없다. 한자를 임의로 잘라 후보를
+// 만들면 문서마다 잡음이 수백 개 나오므로, 한국어의 `~이란`처럼 단어 경계가 드러나는
+// 신호만 쓴다. 중국어는 띄어쓰기가 없어 `使用图像传感器`처럼 앞의 동사가 딸려 오므로,
+// 문장 부호·的·히라가나처럼 경계가 확실한 자리에서 시작한 경우만 받는다.
+const KANA_BODY = "\\u30a1-\\u30fa\\u30fc-\\u30fe\\uff66-\\uff9f";
+const KANA_HEAD = "\\u30a1-\\u30fa\\uff66-\\uff6f\\uff71-\\uff9d";
+const HAN_WORD = "(?:(?!的)\\p{Script=Han})";
+const CJK_WORD = `(?:(?!的)[\\p{Script=Han}${KANA_BODY}])`;
+const ZH_START = "(?<=^|[\\s，。、；：！？,.;:!?「」『』“”\"（）()【】]|的)";
+const CJK_CANDIDATE_PATTERNS = [
+  // 가타카나 3자 이상은 대부분 외래어 기술 용어다. 가운뎃점으로 이은 복합어는 하나로 본다.
+  new RegExp(`(?<![${KANA_BODY}・･])([${KANA_HEAD}][${KANA_BODY}]{2,}(?:[・･][${KANA_HEAD}][${KANA_BODY}]*)*)(?![${KANA_BODY}])`, "gu"),
+  // 일본어 정의문: 히라가나가 앞 단어와의 경계가 된다.
+  new RegExp(`(?<!${CJK_WORD})(${CJK_WORD}{2,20})とは`, "gu"),
+  new RegExp(`[「『“"]([^」』”"\\r\\n]{2,30})[」』”"]\\s*とは`, "gu"),
+  // 중국어 정의문
+  new RegExp(`${ZH_START}(${HAN_WORD}{2,12}?)(?:是指|指的是)`, "gu"),
+  new RegExp(`所谓[“"「]?(${HAN_WORD}{2,12}?)[”"」]?(?=[，,、]|是|就)`, "gu"),
+  new RegExp(`[“"「](${HAN_WORD}{2,12})[”"」]\\s*(?:是指|指的是|是)`, "gu"),
+  // 원어 괄호 병기: 앞뒤가 모두 경계(줄 끝·문장 부호·的·히라가나)일 때만 받는다.
+  // `使用图像传感器（Image Sensor）获取`처럼 문장 한가운데 낀 병기는 앞 동사가 딸려 온다.
+  new RegExp(`(?<=^|[\\s「『“"]|的|[\\u3041-\\u309f])(${CJK_WORD}{2,20})[（(]\\s*[A-Za-z][A-Za-z0-9 .\\-/]{1,60}[）)](?=$|[\\s，。、；：！？,.;:!?」』”"]|的|和|与|[\\u3041-\\u309f])`, "gmu"),
+];
 
 function addUnregisteredFindings(
   document: string,
@@ -457,6 +482,7 @@ function addUnregisteredFindings(
     // Absence from the glossary is not evidence that every noun needs registration.
     { expression: /([가-힣]{2,20}?)(?:이란|란)(?=\s|[,:：])/g, english: false },
     { expression: /[“"‘']([가-힣]{2,20}(?:\s+[가-힣]{2,20}){0,3})[”"’']\s*(?:이란|란)(?=\s|[,:：])/g, english: false },
+    ...CJK_CANDIDATE_PATTERNS.map((expression) => ({ expression, english: false })),
   ];
   const seen = new Set<string>();
   const highlights: ValidationHighlight[] = [];

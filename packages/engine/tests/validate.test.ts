@@ -109,4 +109,30 @@ describe("중국어·일본어 문서", () => {
     // 𝐀(U+1D400)도 서로게이트 쌍이다. 앞 글자를 잘못 읽으면 단어 안쪽 매칭을 허용한다.
     expect(matched("𝐀API")).toEqual([]);
   });
+
+  const candidates = (document: string) =>
+    validateDocument(document, [{ termId: "res", slug: "resolution", text: "解像度", kind: "canonical" }])
+      .findings.filter((finding) => finding.rule === "unregistered").map((finding) => finding.text);
+
+  test("가타카나 3자 이상 구간을 미등록 후보로 뽑는다", () => {
+    expect(candidates("イメージセンサーモジュールの解像度を確認します。")).toEqual(["イメージセンサーモジュール"]);
+    expect(candidates("イメージ・センサーとデータ。ドアを開ける。")).toEqual(["イメージ・センサー", "データ"]);
+  });
+
+  test("정의문과 원어 병기에서만 한자 후보를 뽑는다", () => {
+    expect(candidates("画像処理とは、画像を加工する技術です。")).toEqual(["画像処理"]);
+    expect(candidates("这里的图像传感器是指一种器件。")).toEqual(["图像传感器"]);
+    expect(candidates("所谓自动曝光，就是自动调整。")).toEqual(["自动曝光"]);
+    expect(candidates("“白平衡”是相机的功能。")).toEqual(["白平衡"]);
+    expect(candidates("图像传感器（Image Sensor）\n的自动曝光（Auto Exposure）")).toEqual(["图像传感器", "Image Sensor", "自动曝光", "Auto Exposure"]);
+  });
+
+  test("경계가 불확실한 중국어 문장에서는 한자 후보를 만들지 않는다", () => {
+    expect(candidates("使用图像传感器（Image Sensor）获取图像。")).toEqual(["Image Sensor"]);
+    expect(candidates("这是一个很好的方法，我们使用它来处理。")).toEqual([]);
+  });
+
+  test("중국어 문장 속 영문 단어는 원어 병기 후보다", () => {
+    expect(candidates("使用sensor获取数据")).toEqual(["sensor"]);
+  });
 });

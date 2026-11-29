@@ -50,14 +50,39 @@ function displayName(term: { nameKo: string | null; nameEn: string | null }): st
 }
 
 /** 표기가 직접 등장하지 않는 자연어 질문도 정의·본문에서 찾을 수 있게 검색어만 추린다. */
-export function retrievalKeywords(question: string): string[] {
-  const words = question.normalize("NFKC").match(/[0-9A-Za-z가-힣][0-9A-Za-z가-힣+./-]*/g) ?? [];
-  return [...new Set(words
-    .map((word) => word.toLowerCase().replace(/[+./-]+$/g, ""))
-    .map((word) => word.replace(/(?:으로|에서|에게|은|는|이|가|을|를|에|의|와|과|로)$/u, ""))
-    .filter((word) => word.length >= 2 && !STOP_WORDS.has(word)))]
+export function retrievalKeywords(question: string, registeredSurfaces: readonly string[] = []): string[] {
+  const normalized = question.normalize("NFKC");
+  const words = normalized.match(/[0-9A-Za-z가-힣][0-9A-Za-z가-힣+./-]*/g) ?? [];
+  // 중국어·일본어는 띄어쓰기가 없어 단어를 자를 수 없다. 가타카나 구간(대부분 외래어)과
+  // 질문 안에 그대로 들어 있는 등록 표기만 검색어로 쓴다 — 한자를 임의로 자르면 엉뚱한
+  // 정의를 근거로 끌어온다.
+  const katakana = normalized.match(/[\u30a1-\u30fa][\u30a1-\u30fa\u30fc-\u30fe]+/gu) ?? [];
+  return [...new Set([
+    ...registeredSurfaces.map((surface) => surface.normalize("NFKC").toLowerCase()),
+    ...words
+      .map((word) => word.toLowerCase().replace(/[+./-]+$/g, ""))
+      .map((word) => word.replace(/(?:으로|에서|에게|은|는|이|가|을|를|에|의|와|과|로)$/u, "")),
+    ...katakana,
+  ].filter((word) => word.length >= 2 && !STOP_WORDS.has(word)))]
     .sort((a, b) => b.length - a.length)
     .slice(0, 8);
+}
+
+const CJK_TEXT = /[\p{Script=Han}\u3041-\u30ff]/u;
+
+/** 질문에 그대로 들어 있는 중국어·일본어 등록 표기. 한국어·영문 질문에는 쿼리를 보내지 않는다. */
+async function registeredCjkSurfaces(db: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0], key: string): Promise<string[]> {
+  if (!key || !CJK_TEXT.test(key)) return [];
+  const rows = await db
+    .selectDistinct({ text: termSurfaces.text })
+    .from(termSurfaces)
+    .innerJoin(terms, eq(terms.id, termSurfaces.termId))
+    .where(and(
+      sql`${terms.replacedById} is null`,
+      sql`char_length(${termSurfaces.normLoose}) >= 2 and position(${termSurfaces.normLoose} in ${key}) > 0`,
+    ))
+    .limit(40);
+  return rows.map((row) => row.text).filter((text) => CJK_TEXT.test(text));
 }
 
 function addRank(scores: Map<string, number>, ids: readonly string[], weight: number): void {
@@ -136,8 +161,9 @@ async function retrieveSnapshot(
   wikiHits: readonly WikiSearchHit[] = [],
 ): Promise<ChatGrounding> {
   const key = surfaceKeys(question).normLoose;
-  const keywords = retrievalKeywords(question);
-  const passageKeywords = retrievalKeywords(options.passageQuery ?? question);
+  const cjkSurfaces = await registeredCjkSurfaces(db, key);
+  const keywords = retrievalKeywords(question, cjkSurfaces);
+  const passageKeywords = retrievalKeywords(options.passageQuery ?? question, options.passageQuery ? [] : cjkSurfaces);
   const wikiKeywords = [...new Set([...keywords, ...passageKeywords])];
   const domainFilter = and(sql`${terms.replacedById} is null`, options.domain ? arrayContains(terms.domain, [options.domain]) : undefined);
   if (!key && keywords.length === 0 && wikiKeywords.length === 0 && vectorHits.length === 0 && meetingHits.length === 0 && wikiHits.length === 0) return { context: "{\"terms\":[],\"relationships\":[],\"ontology\":[],\"meetings\":[],\"wiki\":[]}", sources: [], ontology: [] };

@@ -123,6 +123,22 @@ test("승인된 관계를 최대 2-hop 온톨로지 경로로 확장한다", asy
   expect(result.context).toContain('"ontology"');
 });
 
+test("중국어·일본어 질문은 가타카나 구간과 등록 표기만 검색어로 쓴다", () => {
+  expect(retrievalKeywords("ホワイトバランスとは何ですか")).toEqual(["ホワイトバランス"]);
+  expect(retrievalKeywords("图像传感器是什么？", ["图像传感器"])).toEqual(["图像传感器"]);
+  expect(retrievalKeywords("这是什么意思")).toEqual([]);
+});
+
+test("중국어 질문 속 등록 표기로 그 표기를 정의에 언급한 다른 용어까지 찾는다", async () => {
+  // 실행마다 다른 한자 표기를 만들어 다른 테스트 데이터와 겹치지 않게 한다.
+  const han = [...suffix].map((char) => String.fromCodePoint(0x4e00 + char.charCodeAt(0) * 7)).join("");
+  const named = await createTerm({ nameEn: `HAN${suffix}`, domain: ["QA"], status: "active", surfaces: [{ text: `${han}器`, lang: "zh", kind: "alias" }] }, null);
+  const mentioning = await createTerm({ nameEn: `MEN${suffix}`, definitionMd: `${han}器를 쓰는 처리 단계`, domain: ["QA"], status: "active", surfaces: [] }, null);
+  ids.push(named.term.id, mentioning.term.id);
+  const result = await retrieveGlossaryContext(`请问${han}器是什么？`);
+  expect(result.sources.map((source) => source.slug)).toEqual(expect.arrayContaining([named.term.slug, mentioning.term.slug]));
+});
+
 test("검색어 추출은 불용어·중복을 제거하고 길이를 제한한다", () => {
   expect(retrievalKeywords("MTO에 대해 설명해 줘. MTO 생산 방식")).toEqual(["mto", "생산", "방식"]);
   expect(retrievalKeywords("가 나 다 라 마 바 사 아 자 차 카 타 파 하 extra words")).toHaveLength(2);
