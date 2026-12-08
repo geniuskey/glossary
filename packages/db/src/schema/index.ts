@@ -18,3 +18,4 @@ export * from "./ontology";
 export * from "./sync";
 export * from "./comments";
 export * from "./notifications";
+export * from "./activity";

@@ -477,6 +477,13 @@
       "when": 1795956669310,
       "tag": "0067_surface_lang_ja_zh",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796691831566,
+      "tag": "0068_user_daily_activity",
+      "breakpoints": true
     }
   ]
 }

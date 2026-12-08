@@ -17,6 +17,26 @@ export interface DailyStatisticsPoint {
   cumulativeTerms: number;
   usersCreated?: number;
   cumulativeUsers?: number;
+  /** 그날 로그인한 상태로 한 번 이상 접속한 사용자 수(중복 제외). */
+  visitors?: number;
+}
+
+/** 기간 안의 사용자별 활동. 관리자에게만 집계해 내려준다. */
+export interface UserActivityRow {
+  userId: string;
+  name: string;
+  email: string;
+  role: "admin" | "editor" | "viewer";
+  visitDays: number;
+  lastSeenAt: string | null;
+  termsCreated: number;
+  termEdits: number;
+  comments: number;
+  wikiEdits: number;
+}
+
+export function userActivityScore(row: Pick<UserActivityRow, "termsCreated" | "termEdits" | "comments" | "wikiEdits">): number {
+  return row.termsCreated + row.termEdits + row.comments + row.wikiEdits;
 }
 
 export interface GroupStatistics {
@@ -64,10 +84,12 @@ export function buildDailyStatistics(input: {
   revisions: readonly DailyCount[];
   totalUsers?: number;
   users?: readonly DailyCount[];
+  visitors?: readonly DailyCount[];
 }): DailyStatisticsPoint[] {
   const termCounts = countMap(input.terms);
   const userCounts = input.users ? countMap(input.users) : null;
   const revisionCounts = countMap(input.revisions);
+  const visitorCounts = input.visitors ? countMap(input.visitors) : null;
   const start = addDays(input.today, -(input.days - 1));
   const dates = Array.from({ length: input.days }, (_, index) => addDays(start, index));
   let cumulativeTerms = Math.max(0, input.totalTerms - dates.reduce((sum, day) => sum + (termCounts.get(day) ?? 0), 0));
@@ -84,6 +106,7 @@ export function buildDailyStatistics(input: {
       revisions: revisionCounts.get(date) ?? 0,
       cumulativeTerms,
     };
+    if (visitorCounts) point.visitors = visitorCounts.get(date) ?? 0;
     if (!userCounts) return point;
     const usersCreated = userCounts.get(date) ?? 0;
     cumulativeUsers += usersCreated;

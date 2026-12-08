@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { and, eq, gt } from "drizzle-orm";
 import { sessions, users } from "@glossary/db";
 import { getDb } from "@/lib/db";
+import { recordVisit } from "@/lib/activity/record-visit";
 import { hashSessionToken, SESSION_COOKIE } from "./session";
 import { isInitialAdminEmail } from "./policy";
 import { needsSetup } from "./setup";
@@ -21,6 +22,14 @@ export interface CurrentUser {
 }
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const user = await resolveCurrentUser();
+  // 세션 쿠키와 oauth2-proxy 헤더 두 갈래가 모두 여기서 끝나므로 접속 기록도 여기서
+  // 남긴다. 라우트마다 붙이면 빠진 경로의 사용자는 통계에서 조용히 사라진다.
+  if (user) await recordVisit(user.id);
+  return user;
+}
+
+async function resolveCurrentUser(): Promise<CurrentUser | null> {
   // 요청 API를 DB 설정보다 먼저 읽어 이 함수가 항상 런타임 경계 안에서 실행되게
   // 한다. 그렇지 않으면 Next 빌드가 페이지를 미리 렌더링하며 DB에 접근해, 런타임
   // DATABASE_URL만 주입하는 Docker 이미지 빌드가 실패한다.

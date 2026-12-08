@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { HelpTip } from "@/components/help-tip";
-import { CumulativeChart, DailyGrowthChart, RevisionActivityChart } from "@/components/statistics-charts";
+import { CumulativeChart, DailyGrowthChart, DailyVisitorsChart, RevisionActivityChart } from "@/components/statistics-charts";
 import { getPlatformStatistics } from "@/lib/admin/statistics";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listBusinessCategories } from "@/lib/terms/categories";
 import { GroupStatisticsTable } from "./group-statistics-table";
+import { UserActivityTable } from "./user-activity-table";
 
 export const metadata = { title: "플랫폼 통계" };
 export const dynamic = "force-dynamic";
@@ -25,7 +26,11 @@ export default async function StatisticsPage({
   const user = await getCurrentUser();
 
   const period = periodOf((await searchParams).days);
-  const [statistics, categories] = await Promise.all([getPlatformStatistics({ days: period, audience: user ? "member" : "public" }), listBusinessCategories()]);
+  const [statistics, categories] = await Promise.all([getPlatformStatistics({
+    days: period,
+    audience: user ? "member" : "public",
+    includeUserActivity: user?.role === "admin",
+  }), listBusinessCategories()]);
   const categoryLabels = Object.fromEntries(categories.map((category) => [category.key, category.label]));
   const activeRate = statistics.totals.terms > 0
     ? Math.round((statistics.totals.activeTerms / statistics.totals.terms) * 100)
@@ -55,7 +60,7 @@ export default async function StatisticsPage({
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto p-4 lg:p-6">
-        <section className={statistics.totals.users !== undefined ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-6" : "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"} aria-label="플랫폼 요약">
+        <section className={statistics.totals.users !== undefined ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" : "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"} aria-label="플랫폼 요약">
           <StatCard
             label={statistics.audience === "member" ? "전체 용어" : "공개 용어"}
             value={statistics.totals.terms}
@@ -64,6 +69,14 @@ export default async function StatisticsPage({
           {statistics.totals.users !== undefined && (
             <StatCard label="전체 사용자" value={statistics.totals.users} sub={`최근 30일 +${statistics.totals.users30d ?? 0}`} />
           )}
+          {statistics.totals.visitorsToday !== undefined && (
+            <StatCard
+              label="오늘 접속자"
+              value={statistics.totals.visitorsToday}
+              sub={`최근 30일 ${(statistics.totals.visitors30d ?? 0).toLocaleString("ko-KR")}명`}
+              help="로그인한 상태로 접속한 사용자를 하루 한 번씩 셉니다."
+            />
+          )}
           <StatCard label="최근 30일 신규 용어" value={statistics.totals.terms30d} help="용어의 생성일을 기준으로 집계합니다." />
           <StatCard label="최근 30일 편집" value={statistics.totals.revisions30d} help="새로 생성된 리비전 수를 기준으로 집계합니다." />
           <StatCard label="카테고리" value={statistics.categories.length} help="미분류 항목을 포함합니다." />
@@ -71,6 +84,7 @@ export default async function StatisticsPage({
         </section>
 
         <div className="mt-6 grid min-w-0 gap-4 xl:grid-cols-2">
+          {statistics.audience === "member" && <div className="min-w-0 xl:col-span-2"><DailyVisitorsChart data={statistics.daily} /></div>}
           <DailyGrowthChart data={statistics.daily} />
           <RevisionActivityChart data={statistics.daily} />
           <CumulativeChart data={statistics.daily} value="cumulativeTerms" title={`누적 용어 · ${period}일`} unit="개" />
@@ -78,6 +92,8 @@ export default async function StatisticsPage({
             <CumulativeChart data={statistics.daily} value="cumulativeUsers" title={`누적 사용자 · ${period}일`} unit="명" />
           )}
         </div>
+
+        {statistics.userActivity && <UserActivityTable rows={statistics.userActivity} days={period} />}
 
         <GroupStatisticsTable kind="category" rows={statistics.categories} categoryLabels={categoryLabels} showDraft={statistics.audience === "member"} />
         <GroupStatisticsTable kind="domain" rows={statistics.domains} showDraft={statistics.audience === "member"} />

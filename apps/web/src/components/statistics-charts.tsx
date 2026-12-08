@@ -93,6 +93,35 @@ export function RevisionActivityChart({ data }: { data: readonly DailyStatistics
   );
 }
 
+export function DailyVisitorsChart({ data }: { data: readonly DailyStatisticsPoint[] }) {
+  const max = Math.max(1, ...data.map((point) => point.visitors ?? 0));
+  const barSpace = PLOT_WIDTH / Math.max(1, data.length);
+  const barWidth = Math.max(1, Math.min(12, barSpace * 0.68));
+
+  return (
+    <ChartFrame title="일별 접속자" description="그날 로그인한 상태로 한 번 이상 접속한 사용자 수입니다. 같은 사용자는 하루에 한 번만 셉니다. 비로그인 방문은 포함하지 않습니다." legend={[
+      { label: "접속 사용자", className: "bg-accent" },
+    ]}>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-labelledby="visitors-title visitors-desc" className="h-auto w-full min-w-[560px]">
+        <title id="visitors-title">일별 접속 사용자</title>
+        <desc id="visitors-desc">선택 기간 동안 날짜별로 접속한 사용자 수를 막대로 표시합니다.</desc>
+        <Grid max={max} />
+        {data.map((point, index) => {
+          const value = point.visitors ?? 0;
+          const height = (value / max) * PLOT_HEIGHT;
+          const x = LEFT + barSpace * (index + 0.5) - barWidth / 2;
+          return (
+            <rect key={point.date} x={x} y={TOP + PLOT_HEIGHT - height} width={barWidth} height={height} rx="1.5" className="fill-accent">
+              <title>{`${point.date} 접속 ${value}명`}</title>
+            </rect>
+          );
+        })}
+        <DateTicks data={data} />
+      </svg>
+    </ChartFrame>
+  );
+}
+
 export function CumulativeChart({
   data,
   value,
