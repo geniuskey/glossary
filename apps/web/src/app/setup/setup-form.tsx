@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PasswordInput } from "@/components/password-input";
 
 export function SetupForm({ initialAdminEmail }: { initialAdminEmail: string }) {
   const router = useRouter();
@@ -67,7 +68,7 @@ export function SetupForm({ initialAdminEmail }: { initialAdminEmail: string }) 
           spellCheck={false}
           defaultValue={initialAdminEmail}
           readOnly={Boolean(initialAdminEmail)}
-          placeholder="name@example.com…"
+          placeholder="name@example.com"
           className="field"
         />
         {initialAdminEmail && <p className="mt-1 text-[11px] text-ink-3">.env의 INITIAL_ADMIN_EMAIL로 지정된 관리자 계정입니다.</p>}
@@ -100,10 +101,9 @@ export function SetupForm({ initialAdminEmail }: { initialAdminEmail: string }) 
           </label>
           <span className="text-[11px] text-ink-3">8자 이상</span>
         </div>
-        <input
+        <PasswordInput
           id="setup-password"
           name="password"
-          type="password"
           required
           minLength={8}
           maxLength={1024}
@@ -116,10 +116,9 @@ export function SetupForm({ initialAdminEmail }: { initialAdminEmail: string }) 
         <label htmlFor="setup-confirm" className="label">
           비밀번호 확인
         </label>
-        <input
+        <PasswordInput
           id="setup-confirm"
           name="confirm"
-          type="password"
           required
           minLength={8}
           maxLength={1024}

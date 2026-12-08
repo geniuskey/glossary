@@ -45,7 +45,9 @@ test("사이드바 탐색과 상단 검색·생성·계정 영역을 분리한�
   expect(html).toContain('sidebar-expanded-only hidden whitespace-nowrap lg:inline');
   expect(html).not.toContain('sidebar-expanded-only ml-auto hidden text-[10px]');
   expect(html).toContain('title="사이드바 접기"');
-  expect(html).toContain('sticky top-14 z-[70]');
+  expect(html).toContain('relative z-[70]');
+  expect(html).toContain('lg:sticky lg:top-0');
+  expect(html).not.toContain('sticky top-14');
   expect(html).toContain('lg:grid-cols-[minmax(4rem,1fr)_minmax(0,42rem)_auto]');
   expect(html).toContain('min-w-0 truncate text-sm');
   expect(html).not.toContain('minmax(16rem,42rem)_minmax(0,1fr)');

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { loadAiConfig, publicAiConfig } from "@/lib/ai/config";
 import { AppShell } from "@/components/app-shell";
 import { ConceptConvergence } from "@/components/concept-convergence";
+import { HelpTip } from "@/components/help-tip";
 import { InfoFooter } from "@/components/info-links";
 import { SearchBox } from "@/components/search-box";
 import { DomainBadges, StatusBadge } from "@/components/term-badges";
@@ -109,7 +110,9 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAv
           </div>
           <p className="mt-3 text-xs text-ink-3">{visibleMode === "chat" ? "용어집에 근거해 답하고, 필요한 경우 정리 작업으로 이어집니다." : "약어, 별칭, 금지 표기까지 한 번에 찾아보세요."}</p>
         </div>
-        <ConceptConvergence />
+        {/* 좁은 화면에서는 예시 그림이 검색창 아래로 쌓여, 날마다 쓰는 사람이 최근 용어에
+            닿기 전에 한 화면을 더 넘겨야 했다. 제품을 소개하는 그림이라 넓은 화면에만 둔다. */}
+        <div className="hidden min-w-0 lg:block"><ConceptConvergence /></div>
       </section>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
@@ -148,13 +151,14 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAv
 
         <aside className="space-y-6">
           <section aria-labelledby="home-status" className="card p-4">
+            {/* 면책 문구가 홈·소개에 상시 문단으로 반복되면 제품이 자신 없어 보인다.
+                뜻을 묻는 사람에게만 "기준 충족" 옆 도움말로 답한다. */}
             <h2 id="home-status" className="px-2 text-sm font-bold text-ink">용어집 현황</h2>
             <ul className="mt-2">
               <Stat value={facets.total} label="등록 용어" href="/sheet" />
-              <Stat value={active} label={TERM_STATUS_LABEL.active} href="/sheet?status=active" />
+              <Stat value={active} label={TERM_STATUS_LABEL.active} href="/sheet?status=active" help="설정된 작성 요건을 채웠다는 뜻입니다. 내용의 정확성이나 조직의 공식 승인을 보증하지 않습니다." />
               <Stat value={facets.needsContribution} label="정리 대기" href="/contribute" accent />
             </ul>
-            <p className="mt-3 border-t border-line px-2 pt-3 text-[11px] leading-5 text-ink-3">기준 충족은 설정된 작성 요건을 채웠다는 뜻입니다. 내용의 정확성이나 조직의 공식 승인을 보증하지 않습니다.</p>
           </section>
           {domains.length > 0 && <nav aria-labelledby="home-domains" className="card p-4">
             <h2 id="home-domains" className="px-2 text-sm font-bold text-ink">분야별로 찾기</h2>
@@ -213,13 +217,15 @@ function HomeTitle({ title }: { title: string }) {
   );
 }
 
-function Stat({ value, label, href, accent = false }: { value: number; label: string; href: string; accent?: boolean }) {
+function Stat({ value, label, href, help, accent = false }: { value: number; label: string; href: string; help?: string; accent?: boolean }) {
+  // 도움말 버튼을 링크 안에 넣으면 버튼을 누를 때 링크도 함께 열린다. 형제로 둔다.
   return (
-    <li>
-      <Link href={href} className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-panel-2">
+    <li className="flex items-center gap-1 rounded-lg px-2 transition-colors hover:bg-panel-2">
+      <Link href={href} className="flex flex-1 items-baseline justify-between gap-3 py-2">
         <span className="text-sm text-ink-2">{label}</span>
         <strong className={cx("text-xl font-bold tabular-nums", accent ? "text-accent" : "text-ink")}>{value.toLocaleString("ko-KR")}</strong>
       </Link>
+      {help && <HelpTip text={help} />}
     </li>
   );
 }
@@ -232,7 +238,8 @@ function Results({ q, hits, canEdit }: { q: string; hits: SearchHit[]; canEdit: 
   return (
     <section className="card mt-8 p-3 pb-5 sm:p-5">
       <p className="mb-2 px-3 text-xs text-ink-3">결과 <span className="font-medium text-ink-2">{hits.length}</span>개{hits.length === RESULT_LIMIT && " 이상"}<span className="mx-1.5">·</span><Link href={`/sheet?q=${encodeURIComponent(q)}`} className="link">시트에서 보기</Link></p>
-      <p className="mb-3 px-3 text-xs leading-6 text-ink-2">금지·비권장 표기로 찾았다면 용어 상세에서 대표 표기와 사용 지침을 확인하세요.</p>
+      {/* 결과와 상관없이 늘 떠 있던 안내다. 실제로 피해야 할 표기로 찾았을 때만 말한다. */}
+      {hits.some((hit) => hit.matchedKind === "discouraged" || hit.matchedKind === "forbidden") && <p className="mb-3 px-3 text-xs leading-6 text-ink-2">금지·비권장 표기로 찾은 결과가 있습니다. 용어 상세에서 대표 표기와 사용 지침을 확인하세요.</p>}
       <ol>{hits.map((hit) => <li key={hit.id}><Link href={termHref(hit)} className="flex gap-3 rounded-lg px-3 py-3 transition hover:bg-panel-2"><span aria-hidden className="mt-1 h-8 w-1 shrink-0 rounded-full bg-brand/60" /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><span className="text-[15px] font-medium text-ink">{displayName(hit)}</span>{hit.nameEn && hit.nameKo && <span className="text-sm text-ink-2">{hit.nameKo}</span>}{hit.matchedKind !== "canonical" && <span className="chip chip-on px-2 py-0.5 text-[11px]">{hit.matchedText}<span className="opacity-70">{SURFACE_KIND_LABEL[hit.matchedKind]}</span></span>}{(hit.semantic || hit.prefix || hit.contains || !hit.exact) && <span className="text-[11px] text-ink-3">{hit.semantic ? "의미 검색" : hit.prefix ? "앞부분 일치" : hit.contains ? "부분 일치" : "비슷한 표기"}</span>}</span>{hit.definitionMd && <span className="mt-0.5 line-clamp-2 block text-sm text-ink-2">{hit.definitionMd}</span>}<span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3"><DomainBadges domain={hit.domain} />{hit.status !== "active" && <StatusBadge status={hit.status} />}</span></span></Link></li>)}</ol>
     </section>
   );

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { InfoCard, InfoPageShell } from "@/components/info-page-shell";
 import { APP_VERSION_LABEL } from "@/lib/app-version";
-import { PROJECT_LINKS } from "@/lib/project-links";
+import { PROJECT_LINKS, SITE_OPERATOR } from "@/lib/project-links";
 
 export const metadata: Metadata = {
   title: "소개",
@@ -33,7 +33,7 @@ export default function AboutPage() {
           <span className="chip" aria-label={`앱 버전 ${APP_VERSION_LABEL}`}>{APP_VERSION_LABEL}</span>
         </div>
         <p className="mt-3 text-sm leading-7 text-ink-2">소스 코드와 문서는 Apache License 2.0으로 공개합니다. 제품 데이터는 각 배포 조직의 Postgres에 저장되며 프로젝트 저장소로 전송되지 않습니다.</p>
-        <p className="mt-2 text-sm leading-7 text-ink-2"><a href={PROJECT_LINKS.creator} target="_blank" rel="noreferrer" className="link">Euiyun Kim (Edwin)</a>이 만들고 관리합니다.</p>
+        <p className="mt-2 text-sm leading-7 text-ink-2"><a href={PROJECT_LINKS.creator} target="_blank" rel="noreferrer" className="link">{SITE_OPERATOR}</a>이 만들고 관리합니다.</p>
         <div className="mt-5 flex flex-wrap gap-2">
           <a href={PROJECT_LINKS.repository} target="_blank" rel="noreferrer" className="btn-primary">GitHub 저장소</a>
           <a href={PROJECT_LINKS.documentation} target="_blank" rel="noreferrer" className="btn-ghost">프로젝트 문서</a>

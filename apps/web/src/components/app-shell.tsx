@@ -106,7 +106,7 @@ export async function AppShell({
           </Link>
         )}
         navigation={(
-          <nav id="primary-navigation" aria-label="주 메뉴" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:min-h-0 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-y-auto lg:px-2">
+          <nav id="primary-navigation" aria-label="주 메뉴" className="nav-scroll-fade flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-8 lg:min-h-0 lg:pr-0 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-y-auto lg:px-2">
             {navigation.map((group) => <Fragment key={group.label}>
               <p className="sidebar-expanded-only hidden px-2.5 pb-2 pt-5 text-[11px] font-medium text-ink-3 lg:block">{group.label}</p>
               {group.items.map((item) => {
@@ -145,8 +145,10 @@ export async function AppShell({
       )}>
         {/* 시트의 필터 바와 고정 표 머리글보다 높은 쌓임 맥락을 만든다. 자식인
             계정 팝오버의 z-index가 아무리 높아도 이 부모가 낮으면 표 아래로
-            들어가므로, 앱 전역 상단 바 자체가 작업 영역보다 위에 있어야 한다. */}
-        <header className="sticky top-14 z-[70] shrink-0 border-b border-line bg-panel/90 px-4 py-2 backdrop-blur lg:top-0 lg:px-6">
+            들어가므로, 앱 전역 상단 바 자체가 작업 영역보다 위에 있어야 한다.
+            좁은 화면에서는 고정하지 않는다 — 메뉴 바(56px) 아래에 이 바까지 붙으면
+            세로 844px 화면의 13%가 늘 가려졌다. 검색은 위로 스크롤하면 다시 닿는다. */}
+        <header className="relative z-[70] shrink-0 border-b border-line bg-panel/90 px-4 py-2 backdrop-blur lg:sticky lg:top-0 lg:px-6">
           {/* 우측 액션은 실제 콘텐츠 폭을 먼저 확보하고, 검색창은 남은 폭 안에서
               42rem까지 유동적으로 늘고 줄어든다. 타이틀 열에는 한글 약 4자 폭을
               남겨 좁은 데스크톱에서도 제목이 여러 줄로 뭉개지지 않게 한다. */}

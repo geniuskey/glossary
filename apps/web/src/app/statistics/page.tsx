@@ -38,13 +38,12 @@ export default async function StatisticsPage({
 
   return (
     <AppShell user={user} title="플랫폼 통계" current="statistics" wide>
-      <header className="shrink-0 border-b border-line bg-panel/70 px-4 py-3 backdrop-blur lg:px-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="mr-auto">
-            <p className="text-xs font-semibold tracking-[0.14em] text-brand lg:hidden">PLATFORM HEALTH</p>
-            <p className="mt-1 text-xl font-semibold lg:hidden">플랫폼 통계</p>
-          </div>
-          <nav aria-label="통계 기간" className="flex rounded-lg border border-line bg-panel p-1">
+      <div className="min-h-0 flex-1 overflow-auto p-4 lg:p-6">
+        {/* 기간 탭만 담은 띠가 한 줄을 통째로 차지했다. 요약 카드 바로 위, 같은 여백
+            안에 둔다. 제목(h1)은 상단 바가 이미 가지고 있어, 좁은 화면에서 보이는 제목은 장식으로만 둔다. */}
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <p aria-hidden className="text-xl font-semibold tracking-tight text-ink lg:hidden">플랫폼 통계</p>
+          <nav aria-label="통계 기간" className="ml-auto flex rounded-lg border border-line bg-panel p-1">
             {PERIODS.map((days) => (
               <Link
                 key={days}
@@ -57,14 +56,12 @@ export default async function StatisticsPage({
             ))}
           </nav>
         </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-auto p-4 lg:p-6">
-        <section className={statistics.totals.users !== undefined ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7" : "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"} aria-label="플랫폼 요약">
+        <section className={statistics.totals.users !== undefined ? "grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7" : "grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5"} aria-label="플랫폼 요약">
           <StatCard
             label={statistics.audience === "member" ? "전체 용어" : "공개 용어"}
             value={statistics.totals.terms}
             sub={statistics.audience === "member" ? `공개 ${activeRate}%` : undefined}
+            help={statistics.audience === "member" ? "초안을 포함한 전체 용어 수입니다." : "공개된 용어만 셉니다. 초안은 포함하지 않습니다."}
           />
           {statistics.totals.users !== undefined && (
             <StatCard label="전체 사용자" value={statistics.totals.users} sub={`최근 30일 +${statistics.totals.users30d ?? 0}`} />
@@ -113,7 +110,7 @@ function StatCard({ label, value, sub, help }: { label: string; value: number; s
   return (
     <div className="card px-4 py-4">
       <p className="flex items-center gap-1.5 text-xs font-medium text-ink-3">{label}{help && <HelpTip text={help} />}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold tabular-nums tracking-tight text-ink">{value.toLocaleString("ko-KR")}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-ink">{value.toLocaleString("ko-KR")}</p>
       {sub && <p className="mt-1 text-[11px] text-ink-3">{sub}</p>}
     </div>
   );

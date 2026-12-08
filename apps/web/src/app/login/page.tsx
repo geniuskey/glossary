@@ -74,8 +74,9 @@ export default async function LoginPage({
         </header>
 
         <div className="card p-6 shadow-pop">
-          <h2 className="text-[15px] font-semibold tracking-tight text-ink">로그인</h2>
-          <p className="mt-1 text-xs text-ink-3">
+          {/* 카드 제목 "로그인"은 바로 아래 버튼 "로그인"과 겹쳐 두 번 읽혔다. 무엇으로
+              들어가는지만 말한다. */}
+          <p className="text-sm text-ink-2">
             {googleLogin
               ? passwordEnabled ? "Google 계정 또는 이메일로 로그인합니다." : "Google 계정으로 로그인합니다."
               : passwordEnabled ? "등록된 계정으로 용어집에 들어갑니다." : "회사 계정으로 용어집에 들어갑니다."}
@@ -104,7 +105,7 @@ export default async function LoginPage({
                 <a
                   href={ssoHref}
                   className={googleLogin
-                    ? "flex w-full items-center justify-center gap-3 rounded-lg border border-[#dadce0] bg-white px-4 py-2.5 text-sm font-medium text-[#3c4043] shadow-sm transition-colors hover:bg-[#f8faff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285f4] focus-visible:ring-offset-2"
+                    ? "btn-google"
                     : "btn-ghost w-full py-2.5"}
                 >
                   {googleLogin ? (

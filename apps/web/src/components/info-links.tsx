@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { PROJECT_COPYRIGHT, PROJECT_LINKS } from "@/lib/project-links";
+import { PROJECT_LINKS, SITE_CREDIT_YEAR, SITE_OPERATOR } from "@/lib/project-links";
 
 export function InfoFooter({ className = "" }: { className?: string }) {
   return (
     <footer className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-3 ${className}`}>
-      <span className="inline-flex items-center gap-1.5">
-        <span>{PROJECT_COPYRIGHT}</span>
-        <span aria-hidden>·</span>
-        <a href={PROJECT_LINKS.creator} target="_blank" rel="noreferrer" className="hover:text-ink">euiyun.com</a>
+      <span>
+        © {SITE_CREDIT_YEAR}{" "}
+        <a href={PROJECT_LINKS.creator} target="_blank" rel="noreferrer" className="hover:text-ink">{SITE_OPERATOR}</a>
       </span>
       <nav aria-label="제품 정보" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <Link href="/help" className="hover:text-ink">도움말</Link>

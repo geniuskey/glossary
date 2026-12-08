@@ -709,6 +709,33 @@
     width: 100%;
   }
 
+  /* Google 로그인 버튼은 Google 브랜드 지침의 밝은/어두운 변형을 따른다. 다크 테마에서도
+     흰 버튼을 두면 카드 안에서 가장 밝은 요소가 되어 주 버튼(이메일 로그인)보다 먼저 읽혔다. */
+  .btn-google {
+    @apply flex w-full items-center justify-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-sm transition-colors
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285f4] focus-visible:ring-offset-2;
+    border-color: #dadce0;
+    background: #fff;
+    color: #3c4043;
+  }
+  .btn-google:hover { background: #f8faff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .btn-google { border-color: #8e918f; background: #131314; color: #e3e3e3; }
+    :root:not([data-theme="light"]) .btn-google:hover { background: #1f1f20; }
+  }
+  :root[data-theme="dark"] .btn-google { border-color: #8e918f; background: #131314; color: #e3e3e3; }
+  :root[data-theme="dark"] .btn-google:hover { background: #1f1f20; }
+
+  /* 좁은 화면의 가로 메뉴는 마지막 항목이 "AI"처럼 잘려도 더 있다는 표시가 없었다.
+     오른쪽 끝을 흐려 이어짐을 보이고, 메뉴 끝의 여백(pr-8)이 끝까지 밀었을 때
+     마지막 항목을 흐린 영역 밖으로 꺼낸다. */
+  @media (max-width: 1023.98px) {
+    .nav-scroll-fade {
+      mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    }
+  }
+
   .field {
     @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-base sm:text-sm text-ink
       placeholder:text-ink-3 focus:border-brand focus:outline-none

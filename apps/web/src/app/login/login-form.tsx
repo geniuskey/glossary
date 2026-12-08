@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PasswordInput } from "@/components/password-input";
 
 export function LoginForm() {
   const router = useRouter();
@@ -51,7 +52,7 @@ export function LoginForm() {
           maxLength={254}
           autoComplete="email"
           spellCheck={false}
-          placeholder="name@example.com…"
+          placeholder="name@example.com"
           className="field"
         />
       </div>
@@ -60,10 +61,9 @@ export function LoginForm() {
         <label htmlFor="login-password" className="label">
           비밀번호
         </label>
-        <input
+        <PasswordInput
           id="login-password"
           name="password"
-          type="password"
           required
           maxLength={1024}
           autoComplete="current-password"

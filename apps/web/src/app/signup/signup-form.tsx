@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PasswordInput } from "@/components/password-input";
 
 // setup-form.tsx와 같은 형태다(같은 필드, 같은 검증). 두 화면을 한 컴포넌트로
 // 합치지 않는 이유는 보내는 곳과 실패 문구가 다르고, 최초 설정 화면은 "한 번만
@@ -70,7 +71,7 @@ export function SignupForm() {
           maxLength={254}
           autoComplete="email"
           spellCheck={false}
-          placeholder="name@example.com…"
+          placeholder="name@example.com"
           className="field"
         />
       </div>
@@ -102,10 +103,9 @@ export function SignupForm() {
           </label>
           <span className="text-[11px] text-ink-3">8자 이상</span>
         </div>
-        <input
+        <PasswordInput
           id="signup-password"
           name="password"
-          type="password"
           required
           minLength={8}
           maxLength={1024}
@@ -118,10 +118,9 @@ export function SignupForm() {
         <label htmlFor="signup-confirm" className="label">
           비밀번호 확인
         </label>
-        <input
+        <PasswordInput
           id="signup-confirm"
           name="confirm"
-          type="password"
           required
           minLength={8}
           maxLength={1024}
