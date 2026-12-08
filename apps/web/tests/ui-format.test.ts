@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compactRelativeTime, cx, displayName, isoDate, relativeTime, spineHue, withCount } from "../src/lib/ui/format.js";
+import { compactRelativeTime, cx, displayName, isoDate, josa, relativeTime, spineHue, withCount } from "../src/lib/ui/format.js";
 
 // 날짜 라이브러리를 들이지 않고 직접 만든 함수들이라(번들 크기가 제약), 경계는
 // 여기서 고정한다. 특히 relativeTime의 "어제"는 시간 차가 아니라 달력 날짜
@@ -91,4 +91,15 @@ test("withCount: 이름과 개수를 구분자·단위와 함께 붙인다", () 
   expect(withCount("반도체", 35)).toBe("반도체 · 35개");
   expect(withCount("도메인 전체", 0)).toBe("도메인 전체 · 0개");
   expect(withCount("용어", 1234)).toBe("용어 · 1,234개");
+});
+
+test("josa는 검색어의 마지막 소리에 맞춰 조사를 고른다", () => {
+  expect(josa("단말", "을", "를")).toBe("을");
+  expect(josa("반도체", "을", "를")).toBe("를");
+  expect(josa("SoC", "을", "를")).toBe("를");
+  expect(josa("PLL", "을", "를")).toBe("을");
+  expect(josa("HBM3", "과", "와")).toBe("과");
+  expect(josa("DDR5", "과", "와")).toBe("와");
+  expect(josa("“단말”", "을", "를")).toBe("을");
+  expect(josa("", "을", "를")).toBe("를");
 });

@@ -20,13 +20,31 @@ function tickIndexes(length: number): number[] {
   return [...new Set([0, Math.round((length - 1) / 3), Math.round(((length - 1) * 2) / 3), length - 1])];
 }
 
-function yTicks(max: number): number[] {
-  return [0, 0.5, 1].map((ratio) => Math.round(max * ratio));
+/**
+ * 건수 축의 눈금 [0, step, 2·step]. 축 꼭대기를 데이터 최댓값이 아니라 마지막 눈금에
+ * 맞춘다 — 예전처럼 `Math.round(max * 0.5)`를 중간 눈금으로 쓰면 max=1에서
+ * `0, 1, 1`이 겹치고, max=3에서는 "2"라는 글자가 1.5 높이에 그려져 막대를 잘못 읽게 했다.
+ */
+export function countTicks(max: number): [number, number, number] {
+  const step = Math.max(1, Math.ceil(max / 2));
+  return [0, step, step * 2];
+}
+
+/**
+ * 누적 축의 눈금. 바닥을 0에 두면 1,418 → 1,420 같은 변화가 평평한 선이 되므로
+ * 최솟값 근처에서 시작하되, 정수 간격을 지켜 눈금 글자가 겹치지 않게 한다
+ * (예전 축은 `1,417 / 1,418 / 1,418`처럼 같은 숫자를 두 번 그렸다).
+ */
+export function cumulativeTicks(min: number, max: number): [number, number, number] {
+  const step = Math.max(1, Math.ceil((max - min) / 2));
+  const low = Math.max(0, max - step * 2);
+  return [low, low + step, low + step * 2];
 }
 
 export function DailyGrowthChart({ data }: { data: readonly DailyStatisticsPoint[] }) {
   const showUsers = data.some((point) => point.usersCreated !== undefined);
   const max = Math.max(1, ...data.flatMap((point) => [point.termsCreated, point.usersCreated ?? 0]));
+  const top = countTicks(max)[2];
   const groupWidth = PLOT_WIDTH / Math.max(1, data.length);
   const barWidth = Math.max(1, Math.min(7, groupWidth * 0.34));
 
@@ -44,8 +62,8 @@ export function DailyGrowthChart({ data }: { data: readonly DailyStatisticsPoint
         <Grid max={max} />
         {data.map((point, index) => {
           const center = LEFT + groupWidth * (index + 0.5);
-          const termHeight = (point.termsCreated / max) * PLOT_HEIGHT;
-          const userHeight = ((point.usersCreated ?? 0) / max) * PLOT_HEIGHT;
+          const termHeight = (point.termsCreated / top) * PLOT_HEIGHT;
+          const userHeight = ((point.usersCreated ?? 0) / top) * PLOT_HEIGHT;
           return (
             <g key={point.date}>
               <rect x={center - barWidth - 1} y={TOP + PLOT_HEIGHT - termHeight} width={barWidth} height={termHeight} rx="1.5" className="fill-brand">
@@ -67,6 +85,7 @@ export function DailyGrowthChart({ data }: { data: readonly DailyStatisticsPoint
 
 export function RevisionActivityChart({ data }: { data: readonly DailyStatisticsPoint[] }) {
   const max = Math.max(1, ...data.map((point) => point.revisions));
+  const top = countTicks(max)[2];
   const barSpace = PLOT_WIDTH / Math.max(1, data.length);
   const barWidth = Math.max(1, Math.min(12, barSpace * 0.68));
 
@@ -79,7 +98,7 @@ export function RevisionActivityChart({ data }: { data: readonly DailyStatistics
         <desc id="revision-desc">선택 기간 동안 날짜별로 생성된 용어 리비전 수를 막대로 표시합니다.</desc>
         <Grid max={max} />
         {data.map((point, index) => {
-          const height = (point.revisions / max) * PLOT_HEIGHT;
+          const height = (point.revisions / top) * PLOT_HEIGHT;
           const x = LEFT + barSpace * (index + 0.5) - barWidth / 2;
           return (
             <rect key={point.date} x={x} y={TOP + PLOT_HEIGHT - height} width={barWidth} height={height} rx="1.5" className="fill-ok">
@@ -95,6 +114,7 @@ export function RevisionActivityChart({ data }: { data: readonly DailyStatistics
 
 export function DailyVisitorsChart({ data }: { data: readonly DailyStatisticsPoint[] }) {
   const max = Math.max(1, ...data.map((point) => point.visitors ?? 0));
+  const top = countTicks(max)[2];
   const barSpace = PLOT_WIDTH / Math.max(1, data.length);
   const barWidth = Math.max(1, Math.min(12, barSpace * 0.68));
 
@@ -108,7 +128,7 @@ export function DailyVisitorsChart({ data }: { data: readonly DailyStatisticsPoi
         <Grid max={max} />
         {data.map((point, index) => {
           const value = point.visitors ?? 0;
-          const height = (value / max) * PLOT_HEIGHT;
+          const height = (value / top) * PLOT_HEIGHT;
           const x = LEFT + barSpace * (index + 0.5) - barWidth / 2;
           return (
             <rect key={point.date} x={x} y={TOP + PLOT_HEIGHT - height} width={barWidth} height={height} rx="1.5" className="fill-accent">
@@ -134,10 +154,13 @@ export function CumulativeChart({
   unit: string;
 }) {
   const values = data.map((point) => point[value] ?? 0);
+  const first = values[0] ?? 0;
+  const last = values.at(-1) ?? 0;
   const rawMin = values.length > 0 ? Math.min(...values) : 0;
-  const max = Math.max(...values, 1);
-  const min = rawMin > 0 ? Math.max(0, rawMin - Math.max(1, (max - rawMin) * 0.1)) : 0;
-  const range = Math.max(1, max - min);
+  const rawMax = values.length > 0 ? Math.max(...values) : 0;
+  const ticks = cumulativeTicks(rawMin, rawMax);
+  const min = ticks[0];
+  const range = ticks[2] - ticks[0];
   const points = data.map((point, index) => {
     const x = LEFT + (index / Math.max(1, data.length - 1)) * PLOT_WIDTH;
     const y = TOP + PLOT_HEIGHT - (((point[value] ?? 0) - min) / range) * PLOT_HEIGHT;
@@ -148,15 +171,31 @@ export function CumulativeChart({
     ? `${path} L${points.at(-1)!.x},${TOP + PLOT_HEIGHT} L${points[0]!.x},${TOP + PLOT_HEIGHT} Z`
     : "";
 
+  const description = `기간 마지막 ${last.toLocaleString("ko-KR")}${unit}`;
+  // 기간 내내 값이 같으면 평평한 선과 면은 아무것도 말하지 않으면서 화면만 차지한다.
+  if (values.length > 0 && rawMin === rawMax) {
+    return (
+      <ChartFrame title={title} description={description}>
+        <p className="text-2xl font-semibold tabular-nums text-ink">{last.toLocaleString("ko-KR")}{unit}</p>
+        <p className="mt-1 text-sm text-ink-3">이 기간에는 변동이 없었습니다.</p>
+      </ChartFrame>
+    );
+  }
+  const change = last - first;
+
   return (
-    <ChartFrame title={title} description={`기간 마지막 ${max.toLocaleString("ko-KR")}${unit}`}>
+    <ChartFrame title={title} description={description}>
+      <p className="-mt-2 mb-3 text-xs text-ink-3">
+        <span className="font-semibold tabular-nums text-ink">{last.toLocaleString("ko-KR")}{unit}</span>
+        <span className="ml-1.5">기간 중 {change >= 0 ? "+" : "−"}{Math.abs(change).toLocaleString("ko-KR")}{unit}</span>
+      </p>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={title} className="h-auto w-full min-w-[500px] text-brand">
-        {[min, min + range / 2, max].map((tick, index) => {
+        {ticks.map((tick, index) => {
           const y = TOP + PLOT_HEIGHT - index * (PLOT_HEIGHT / 2);
           return (
             <g key={index}>
               <line x1={LEFT} x2={WIDTH - RIGHT} y1={y} y2={y} className="stroke-line" strokeWidth="1" />
-              <text x={LEFT - 7} y={y + 4} textAnchor="end" className="fill-ink-3 text-[10px]">{Math.round(tick).toLocaleString("ko-KR")}</text>
+              <text x={LEFT - 7} y={y + 4} textAnchor="end" className="fill-ink-3 text-[10px]">{tick.toLocaleString("ko-KR")}</text>
             </g>
           );
         })}
@@ -203,7 +242,7 @@ function ChartFrame({
 }
 
 function Grid({ max }: { max: number }) {
-  return yTicks(max).map((tick, index) => {
+  return countTicks(max).map((tick, index) => {
     const y = TOP + PLOT_HEIGHT - index * (PLOT_HEIGHT / 2);
     return (
       <g key={index}>

@@ -25,7 +25,8 @@ test("같은 개념의 표기는 다른 페이지로 오해하지 않도록 비�
     detailSource.indexOf('<section className="mt-6" aria-labelledby="surfaces-heading">'),
     detailSource.indexOf("{relatedTerms.length > 0"),
   );
-  expect(surfaceList).toContain("term.surfaces.map");
+  expect(surfaceList).toContain("surfaceGroups.map");
+  expect(surfaceList).toContain("group.surfaces.map");
   expect(surfaceList).toContain("이 개념을 가리키는 표기");
   expect(surfaceList).toContain('<HelpTip text="아래 표현으로 검색해도 모두 이 개념으로 연결됩니다." />');
   expect(surfaceList).not.toContain('<p className="mt-1 text-xs');
@@ -55,4 +56,25 @@ test("옛 약어 slug로 들어오면 그 약어를 ?from=으로 넘겨 넘어�
   expect(canonicalRedirect).toContain("isUuid(requested)");
   expect(canonicalRedirect).toContain("surfaceKeys(requested).normLoose");
   expect(canonicalRedirect).toContain("?from=${encodeURIComponent(via)}");
+});
+
+test("표기는 써도 되는 것과 피해야 할 것으로 나눠 보여준다", () => {
+  expect(detailSource).toContain('const AVOID_KINDS: ReadonlySet<SurfaceKind> = new Set(["discouraged", "forbidden"]);');
+  expect(detailSource).toContain('label: "써도 되는 표기"');
+  expect(detailSource).toContain('label: "피해야 할 표기"');
+});
+
+test("검색한 표현과 동음이의어 경고는 정의보다 먼저, 미완성 안내는 표기 목록보다 먼저 읽힌다", () => {
+  const definition = detailSource.indexOf('id="definition-heading"');
+  expect(detailSource.indexOf("검색한 표현")).toBeLessThan(definition);
+  expect(detailSource.indexOf("같은 표기의 다른 용어가 있습니다")).toBeLessThan(definition);
+  expect(detailSource.indexOf('id="completion-heading"')).toBeGreaterThan(definition);
+  expect(detailSource.indexOf('id="completion-heading"')).toBeLessThan(detailSource.indexOf('id="surfaces-heading"'));
+});
+
+test("viewer에게는 /edit로 가는 버튼을 보여주지 않는다 — /edit가 viewer를 되돌려 보낸다", () => {
+  expect(detailSource).toContain('const canEdit = user.role !== "viewer";');
+  for (const match of detailSource.matchAll(/href=\{`\/edit\//g)) {
+    expect(detailSource.slice(Math.max(0, match.index - 120), match.index)).toContain("canEdit &&");
+  }
 });

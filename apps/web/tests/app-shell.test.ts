@@ -40,7 +40,7 @@ test("사이드바 탐색과 상단 검색·생성·계정 영역을 분리한�
   expect(html).toContain('aria-label="편집자 계정 메뉴"');
   expect(html).toContain('aria-label="Glossary 앱 버전 v0.3.11"');
   expect(html).toContain('mt-auto hidden shrink-0');
-  expect(html).toContain('aria-label="함께 정리 · 미완성"');
+  expect(html).toContain('aria-label="함께 정리 · 용어별로 채우기"');
   expect(html).toContain('aria-label="분류 체계 · 도메인 · 업무"');
   expect(html).toContain('sidebar-expanded-only hidden whitespace-nowrap lg:inline');
   expect(html).not.toContain('sidebar-expanded-only ml-auto hidden text-[10px]');

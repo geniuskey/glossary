@@ -17,7 +17,7 @@ import { SURFACE_KIND_LABEL, TERM_STATUS_LABEL } from "@/lib/terms/enums";
 import { getTermByIdOrSlug, listTerms, termFacets, type TermDetail, type TermFacets } from "@/lib/terms/query";
 import { searchTerms, type SearchHit } from "@/lib/terms/search";
 import { newTermHref, termHref } from "@/lib/terms/search-ui";
-import { cx, displayName } from "@/lib/ui/format";
+import { cx, displayName, josa } from "@/lib/ui/format";
 import { getHomeContent } from "@/lib/workspace/home-content";
 import { DEFAULT_HOME_CONTENT, type HomeContent } from "@/lib/workspace/home-content-values";
 import { getWorkspaceMenuSettings } from "@/lib/workspace/menu-settings";
@@ -71,20 +71,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ [
           <div className="animate-fade-up">
             <p className="text-sm font-semibold text-accent">용어 검색</p>
             <h1 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-ink sm:text-4xl">
-              <span className="text-brand">“{q}”</span>를 찾아봤어요
+              <span className="text-brand">“{q}”</span>{josa(q, "을", "를")} 찾아봤어요
             </h1>
             <p className="mt-3 text-sm text-ink-2">약어와 별칭, 부분 표기와 오타를 찾고, 설정된 경우 의미가 가까운 용어도 보여줍니다.</p>
             <div className="mt-6">
               <SearchBox key={q} defaultValue={q} />
             </div>
           </div>
-          <Results q={q} hits={hits} />
+          <Results q={q} hits={hits} canEdit={user.role !== "viewer"} />
         </div>
       ) : <HomeLanding
         facets={facets}
         homeContent={homeContent}
         recentTerms={recentTerms}
         homeMode={workspaceSettings.homeMode}
+        canEdit={user.role !== "viewer"}
         aiAvailable={aiConfig.enabled && aiConfig.secretsReadable}
       />}
       <InfoFooter className="mt-16 border-t border-line pt-6" />
@@ -92,7 +93,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ [
   );
 }
 
-function HomeLanding({ facets, homeContent, recentTerms, homeMode, aiAvailable }: { facets: TermFacets; homeContent: HomeContent; recentTerms: TermDetail[]; homeMode: WorkspaceHomeMode; aiAvailable: boolean }) {
+function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAvailable }: { facets: TermFacets; homeContent: HomeContent; recentTerms: TermDetail[]; homeMode: WorkspaceHomeMode; canEdit: boolean; aiAvailable: boolean }) {
   const active = facets.statuses.find((status) => status.value === "active")?.count ?? 0;
   const domains = facets.domains.slice(0, 8);
   const visibleMode = homeMode === "chat" && aiAvailable ? "chat" : "search";
@@ -116,7 +117,7 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, aiAvailable }
           <section aria-labelledby="recent-terms-heading">
             <div className="mb-4 flex items-baseline justify-between gap-3">
               <h2 id="recent-terms-heading" className="text-lg font-bold tracking-tight text-ink">최근 다듬은 용어</h2>
-              <Link href="/sheet?sort=updatedAt&dir=desc" className="btn-quiet btn-sm">전체 용어 <IconArrow /></Link>
+              <Link href="/sheet?sort=updatedAt&dir=desc" className="btn-quiet btn-sm">시트에서 전체 보기 <IconArrow /></Link>
             </div>
             {recentTerms.length > 0 ? <div className="grid gap-3 md:grid-cols-3">
               {recentTerms.map((term) => <Link key={term.id} href={`/g/${term.slug}`} className="dictionary-card group flex min-w-0 flex-col p-5">
@@ -129,15 +130,18 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, aiAvailable }
                   <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-brand">뜻 보기 <IconArrow /></span>
                 </div>
               </Link>)}
-            </div> : <div className="card p-6"><h3 className="font-semibold text-ink">아직 등록된 용어가 없습니다</h3><p className="mt-2 text-sm leading-6 text-ink-2">팀에서 자주 묻는 약어 하나부터 시작해 보세요.</p><div className="mt-4 flex flex-wrap gap-2"><Link href="/new" className="btn-primary">첫 용어 등록하기</Link><Link href="/import" className="btn-ghost">엑셀 가져오기</Link></div></div>}
+            </div> : <div className="card p-6"><h3 className="font-semibold text-ink">아직 등록된 용어가 없습니다</h3><p className="mt-2 text-sm leading-6 text-ink-2">{canEdit ? "팀에서 자주 묻는 약어 하나부터 시작해 보세요." : "편집 권한이 있는 동료가 용어를 등록하면 여기에 나타납니다."}</p>{canEdit && <div className="mt-4 flex flex-wrap gap-2"><Link href="/new" className="btn-primary">첫 용어 등록하기</Link><Link href="/import" className="btn-ghost">엑셀 가져오기</Link></div>}</div>}
           </section>
 
           <section aria-labelledby="home-tasks">
             <h2 id="home-tasks" className="text-lg font-bold tracking-tight text-ink">바로 할 수 있는 일</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <TaskLink href="/sheet" icon={<IconSearch />} title="찾아 쓰기" body="뜻과 표기를 확인하고, 필요한 범위의 시트를 공유하세요." />
-              <TaskLink href="/contribute" icon={<IconPen />} title="설명 보태기" body="정의와 사용 맥락을 보태세요. 수정 이력이 남아 부담이 없습니다." meta={facets.needsContribution > 0 ? `정리 대기 ${facets.needsContribution.toLocaleString("ko-KR")}개` : undefined} />
-              <TaskLink href="/import" icon={<IconImport />} title="기존 용어 모으기" body="엑셀 목록을 미리 검사하고 한 번에 가져오세요." />
+            {/* 카드 제목은 사이드바 메뉴 이름과 같아야 한다. "찾아 쓰기"를 누르고 "시트"에
+                도착하면 같은 곳인지 다른 곳인지 다시 확인하게 된다. 편집 전용 메뉴는
+                viewer의 사이드바에 없으므로 카드도 숨긴다. */}
+            <div className={cx("mt-4 grid gap-3", canEdit && "sm:grid-cols-3")}>
+              <TaskLink href="/sheet" icon={<IconSearch />} title="시트" body="뜻과 표기를 찾아 쓰고, 필요한 범위를 골라 공유하세요." />
+              {canEdit && <TaskLink href="/contribute" icon={<IconPen />} title="함께 정리" body="정의와 사용 맥락을 보태세요. 수정 이력이 남아 부담이 없습니다." meta={facets.needsContribution > 0 ? `정리 대기 ${facets.needsContribution.toLocaleString("ko-KR")}개` : undefined} />}
+              {canEdit && <TaskLink href="/import" icon={<IconImport />} title="가져오기" body="엑셀 목록을 미리 검사하고 한 번에 가져오세요." />}
             </div>
           </section>
         </div>
@@ -220,9 +224,10 @@ function Stat({ value, label, href, accent = false }: { value: number; label: st
   );
 }
 
-function Results({ q, hits }: { q: string; hits: SearchHit[] }) {
+// viewer는 /new에서 /sheet로 되돌려진다. 누르면 아무 설명 없이 튕기는 버튼은 보이지 않는 편이 낫다.
+function Results({ q, hits, canEdit }: { q: string; hits: SearchHit[]; canEdit: boolean }) {
   if (hits.length === 0) return (
-    <section className="mt-8"><div className="card px-6 py-10 text-center"><span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><IconPen /></span><p className="mt-4 text-sm text-ink-2"><span className="font-semibold text-ink">{q}</span>와(과) 맞는 표기가 아직 없습니다.</p><p className="mt-1.5 text-xs text-ink-3">다른 약어나 한국어·영어 이름으로 다시 검색하거나, 전체 목록에서 같은 개념이 있는지 확인해 보세요.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/sheet" className="btn-ghost">전체 용어 확인하기</Link><Link href={newTermHref(q)} className="btn-primary">새 용어 등록하기</Link></div></div></section>
+    <section className="mt-8"><div className="card px-6 py-10 text-center"><span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><IconPen /></span><p className="mt-4 text-sm text-ink-2"><span className="font-semibold text-ink">{q}</span>{josa(q, "과", "와")} 맞는 표기가 아직 없습니다.</p><p className="mt-1.5 text-xs text-ink-3">다른 약어나 한국어·영어 이름으로 다시 검색하거나, 전체 목록에서 같은 개념이 있는지 확인해 보세요.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/sheet" className="btn-ghost">시트에서 전체 확인하기</Link>{canEdit && <Link href={newTermHref(q)} className="btn-primary">새 용어 등록하기</Link>}</div></div></section>
   );
   return (
     <section className="card mt-8 p-3 pb-5 sm:p-5">

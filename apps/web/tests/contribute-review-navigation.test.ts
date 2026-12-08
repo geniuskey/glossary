@@ -33,13 +33,13 @@ test("검토 큐의 제안 보기는 해당 용어를 제안 검토 화면에 �
   expect(page).toContain("ContributionQueueTable");
   expect(fieldsPage).toContain('current="field-completion" roomy>');
   expect(fieldsPage).toContain('const FIELD_ITEMS');
-  expect(fieldsPage).toContain('aria-label="필드 보완 작업" className="mb-6 flex min-w-0 overflow-x-auto overflow-y-hidden border-b border-line"');
+  expect(fieldsPage).toContain('aria-label="항목별 보완 작업" className="mb-6 flex min-w-0 overflow-x-auto overflow-y-hidden border-b border-line"');
   expect(fieldsPage).toContain('field === "definition" ?');
   expect(fieldsPage).toContain("ClassificationReviewPanel");
   expect(fieldsPage).toContain("listClassificationReviewCandidates(classificationKind, CLASSIFICATION_REVIEW_PAGE_SIZE + 1, query");
   expect(fieldsPage).toContain('basePath="/contribute/fields"');
   const fieldsOverviewIndex = fieldsPage.indexOf("function FieldOverview()");
-  const fieldsNavIndex = fieldsPage.indexOf('<nav aria-label="필드 보완 작업"');
+  const fieldsNavIndex = fieldsPage.indexOf('<nav aria-label="항목별 보완 작업"');
   expect(fieldsOverviewIndex).toBeGreaterThan(fieldsNavIndex);
   expect(fieldsPage).toContain('import { HelpTip } from "@/components/help-tip";');
   expect(fieldsPage.slice(fieldsOverviewIndex)).toContain("필요한 필드만 골라 보완합니다.");

@@ -13,9 +13,9 @@ import { SearchBox } from "./search-box";
 export type NavKey = "contribute" | "check" | "field-completion" | "sheet" | "classifications" | "graph" | "chat" | "meetings" | "wiki" | "api" | "import" | "statistics" | "settings" | "admin";
 
 export const APP_NAV_ITEMS: Array<{ key: NavKey; href: string; label: string; hint: string; icon: ReactNode; adminOnly?: true; editorOnly?: true; alwaysOn?: true }> = [
-  { key: "contribute", href: "/contribute", label: "함께 정리", hint: "미완성", icon: <IconContribute />, editorOnly: true },
+  { key: "contribute", href: "/contribute", label: "함께 정리", hint: "용어별로 채우기", icon: <IconContribute />, editorOnly: true },
   { key: "check", href: "/check", label: "문서 점검", hint: "미등록 후보", icon: <IconCheck />, editorOnly: true },
-  { key: "field-completion", href: "/contribute/fields", label: "필드 보완", hint: "정의 · 분류", icon: <IconFields />, editorOnly: true },
+  { key: "field-completion", href: "/contribute/fields", label: "항목별 보완", hint: "빈 항목만 모아 채우기", icon: <IconFields />, editorOnly: true },
   { key: "sheet", href: "/sheet", label: "시트", hint: "표 편집", icon: <IconGrid />, alwaysOn: true },
   { key: "classifications", href: "/classifications", label: "분류 체계", hint: "도메인 · 업무", icon: <IconClassification />, editorOnly: true },
   { key: "graph", href: "/graph", label: "관계도", hint: "맥락 탐색", icon: <IconGraph /> },

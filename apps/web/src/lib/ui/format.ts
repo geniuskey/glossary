@@ -88,3 +88,22 @@ export function displayName(term: { nameEn?: string | null; nameKo?: string | nu
 export function withCount(label: string, count: number): string {
   return `${label} · ${count.toLocaleString("ko-KR")}개`;
 }
+
+// 영문 글자·숫자는 읽는 소리로 받침을 정한다(L=엘, M=엠, N=엔, R=알 / 1=일, 3=삼 …).
+// "SoC"는 "씨"로 끝나 "를", "PLL"은 "엘"로 끝나 "을"이다.
+const LATIN_WITH_BATCHIM = new Set(["l", "m", "n", "r"]);
+const DIGIT_WITH_BATCHIM = new Set(["0", "1", "3", "6", "7", "8"]);
+
+/**
+ * 받침이 있으면 `withBatchim`, 없으면 `withoutBatchim`. 검색어처럼 무엇이 올지 모르는
+ * 말 뒤에 조사를 고정해 두면 "“단말”를"처럼 화면 제목이 틀린 한국어가 된다.
+ * 끝의 따옴표·괄호·공백은 건너뛰고, 판단할 수 없는 글자(기호 등)는 받침 없음으로 둔다.
+ */
+export function josa(word: string, withBatchim: string, withoutBatchim: string): string {
+  const last = [...word.replace(/[\s"'“”‘’)\]}>.,!?]+$/u, "")].at(-1)?.toLowerCase() ?? "";
+  const code = last.charCodeAt(0);
+  let batchim = false;
+  if (code >= 0xac00 && code <= 0xd7a3) batchim = (code - 0xac00) % 28 !== 0;
+  else if (LATIN_WITH_BATCHIM.has(last) || DIGIT_WITH_BATCHIM.has(last)) batchim = true;
+  return batchim ? withBatchim : withoutBatchim;
+}

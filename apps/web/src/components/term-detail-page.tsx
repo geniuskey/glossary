@@ -15,7 +15,7 @@ import { lookupTerms, withFullNames } from "@/lib/terms/lookup";
 import { namedCandidate } from "@/lib/terms/named-candidate";
 import { listRelatedTerms, type SurfaceKind, type TermSummary } from "@/lib/terms/query";
 import { loadTermForPage } from "@/lib/terms/page-metadata";
-import { displayName, relativeTime } from "@/lib/ui/format";
+import { displayName, josa, relativeTime } from "@/lib/ui/format";
 import { getTermQualitySettings } from "@/lib/workspace/term-quality";
 import { mergedDestination } from "@/lib/terms/merge";
 import { listWikiPagesForTerm } from "@/lib/wiki/store";
@@ -43,6 +43,8 @@ const KIND_TONE: Record<SurfaceKind, string> = {
   discouraged: "bg-warn-soft text-warn",
   forbidden: "bg-danger-soft text-danger",
 };
+
+const AVOID_KINDS: ReadonlySet<SurfaceKind> = new Set(["discouraged", "forbidden"]);
 
 const LANG_LABEL: Record<string, string> = { en: "영문", ko: "국문", neutral: "공통" };
 
@@ -149,6 +151,13 @@ export async function TermDetailPage({
     listAssignableUsers(),
   ]);
   const completion = termCompletion(term, qualitySettings);
+  const canEdit = user.role !== "viewer";
+  const usable = term.surfaces.filter((s) => !AVOID_KINDS.has(s.kind));
+  const avoid = term.surfaces.filter((s) => AVOID_KINDS.has(s.kind));
+  const surfaceGroups = [
+    { key: "use", label: "써도 되는 표기", surfaces: usable },
+    { key: "avoid", label: "피해야 할 표기", surfaces: avoid },
+  ].filter((group) => group.surfaces.length > 0);
   const graphHref = term.category
     ? `/graph?category=${encodeURIComponent(term.category)}`
     : term.tags[0]
@@ -175,7 +184,6 @@ export async function TermDetailPage({
             className="mt-1.5 h-14 w-1 shrink-0 rounded-full bg-brand"
           />
           <div className="min-w-0 flex-1">
-            <p className="mb-2 text-[11px] font-medium text-ink-3">용어 사전</p>
             <h2 className="break-words text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">{displayName(term)}</h2>
             {term.nameEn && term.nameKo && <p className="mt-0.5 text-ink-2">{term.nameKo}</p>}
             {/* F3: fullNameKo는 스키마·생성·수정·API 응답에 전부 있는데 화면에는
@@ -188,31 +196,33 @@ export async function TermDetailPage({
             )}
             <div className="mt-2"><CopyTermButton text={displayName(term)} /></div>
           </div>
+          {/* 주 버튼은 묶음 끝에 둔다. 가운데 끼어 있으면 "편집"이 보조 버튼 사이에서
+              먼저 눈에 띄지 않는다. viewer는 /edit에서 이 화면으로 되돌려지므로
+              편집·AI 검토를 아예 보여주지 않는다 — 누르면 말없이 튕기는 버튼이 된다. */}
           <div className="flex flex-wrap gap-1.5">
             <Link href={`/graph?view=semantic&focus=${encodeURIComponent(term.slug)}`} className="btn-ghost btn-sm">
               의미 관계
             </Link>
-            <Link href={`/edit/${term.slug}#ai-review-heading`} className="btn-ghost btn-sm">
-              AI 검토
-            </Link>
-            <Link href={`/edit/${term.slug}`} className="btn-primary btn-sm">
-              편집
-            </Link>
             <Link href={`/history/${term.slug}`} className="btn-ghost btn-sm">
               이력
             </Link>
+            {canEdit && (
+              <Link href={`/edit/${term.slug}#ai-review-heading`} className="btn-ghost btn-sm">
+                AI 검토
+              </Link>
+            )}
+            {canEdit && (
+              <Link href={`/edit/${term.slug}`} className="btn-primary btn-sm">
+                편집
+              </Link>
+            )}
           </div>
         </div>
 
-        {term.definitionMd && (
-          <section className="mt-6 border-l-2 border-brand/40 bg-paper px-5 py-4 text-lg leading-relaxed" aria-labelledby="definition-heading">
-            <h2 id="definition-heading" className="mb-2 text-xs font-medium text-ink-3">한줄 정의</h2>
-            <MarkdownContent>{term.definitionMd}</MarkdownContent>
-          </section>
-        )}
-
+        {/* R135의 "검색한 표현"은 이 사전의 답 자체라 정의보다 먼저 읽혀야 한다 —
+            "SoC"를 친 사람은 뜻보다 "내가 쓴 말이 비권장인가"를 먼저 알아야 한다. */}
         {fromSurface && (
-          <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
+          <p className={`mt-5 flex flex-wrap items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-ink-2 ${AVOID_KINDS.has(fromSurface.kind) ? "bg-warn-soft" : "bg-panel-2"}`}>
             <span className="text-ink-3">검색한 표현</span>
             <span className="font-medium text-ink">{fromSurface.text}</span>
             <span className="text-ink-3">· 이 개념에 등록된</span>
@@ -221,17 +231,13 @@ export async function TermDetailPage({
               {KIND_LABEL[fromSurface.kind]}
             </span>
             <span className="text-ink-3">표기입니다.</span>
+            {AVOID_KINDS.has(fromSurface.kind) && (
+              <span className="text-ink-2">대신 <strong className="font-semibold text-ink">{displayName(term)}</strong>{josa(displayName(term), "을", "를")} 쓰세요.</span>
+            )}
           </p>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-b border-line pb-4">
-          <StatusBadge status={term.status} />
-          <DomainBadges domain={term.domain} />
-          <CategoryBadges categories={term.categories} labels={term.categoryLabels} />
-          <TagBadges tags={term.tags} />
-        </div>
-
-
+        {/* 다른 뜻일 수 있다는 경고는 정의를 읽고 믿기 전에 봐야 한다. */}
         {term.homonyms.length > 0 && (
           <div className="note note-warn mt-5">
             <p className="font-medium">같은 표기의 다른 용어가 있습니다</p>
@@ -248,28 +254,80 @@ export async function TermDetailPage({
           </div>
         )}
 
+        {term.definitionMd && (
+          <section className="mt-6 border-l-2 border-brand/40 bg-paper px-5 py-4 text-lg leading-relaxed" aria-labelledby="definition-heading">
+            <h2 id="definition-heading" className="mb-2 text-xs font-medium text-ink-3">한줄 정의</h2>
+            <MarkdownContent>{term.definitionMd}</MarkdownContent>
+          </section>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-b border-line pb-4">
+          <StatusBadge status={term.status} />
+          <DomainBadges domain={term.domain} />
+          <CategoryBadges categories={term.categories} labels={term.categoryLabels} />
+          <TagBadges tags={term.tags} />
+        </div>
+
+        {/* 미완성 안내가 페이지 맨 끝에 있으면 읽는 사람은 다 읽고 나서야 이 정의를
+            어디까지 믿어야 하는지 안다. 정의 바로 다음에 둔다. */}
+        {!completion.complete && (
+          <section className="mt-5 rounded-xl border border-warn/35 bg-warn-soft p-4" aria-labelledby="completion-heading">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <h2 id="completion-heading" className="text-sm font-semibold text-ink text-balance">
+                  이 용어는 아직 함께 정리 중입니다
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-ink-2">
+                  {canEdit
+                    ? "아래 항목 중 알고 있는 것 하나만 보태 주세요. 완벽하지 않아도 다음 사람이 이어서 다듬을 수 있습니다."
+                    : "알고 있는 내용이 있으면 아래 댓글로 알려 주세요."}
+                </p>
+                {term.status === "draft" && (
+                  <p className="mt-1 text-xs leading-5 text-ink-3">초안은 기본 검색과 AI 조회에 나타나지 않습니다.</p>
+                )}
+                <div className="mt-3 max-w-sm"><CompletionProgress completion={completion} /></div>
+                <div className="mt-2.5"><MissingFields completion={completion} /></div>
+              </div>
+              {canEdit && (
+                <Link href={`/edit/${term.slug}`} className="btn-primary shrink-0 self-start sm:self-auto">
+                  정리 이어가기
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
+
         <section className="mt-6" aria-labelledby="surfaces-heading">
           <h2 id="surfaces-heading" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
             이 개념을 가리키는 표기
             <HelpTip text="아래 표현으로 검색해도 모두 이 개념으로 연결됩니다." />
           </h2>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {term.surfaces.map((s) => {
-              const selected = fromSurface?.id === s.id;
-              return (
-                <li
-                  key={s.id}
-                  className={`flex max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm ${selected ? "border-brand/45 bg-brand-soft/55" : "border-line bg-panel"}`}
-                >
-                  <span className="min-w-0 break-words font-medium text-ink">{s.text}</span>
-                  <span className="shrink-0 text-[11px] text-ink-3">{LANG_LABEL[s.lang] ?? s.lang}</span>
-                  <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${KIND_TONE[s.kind]}`}>
-                    {KIND_LABEL[s.kind]}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          {/* "써도 되는 것"과 "쓰면 안 되는 것"이 한 줄에 섞이면 색만으로 갈라 읽어야
+              한다. 이 사전이 답해야 하는 질문이 바로 그 구분이라 목록을 나눈다. */}
+          {surfaceGroups.map((group) => (
+            <div key={group.key} className="mt-3">
+              {surfaceGroups.length > 1 && (
+                <h3 className={`mb-2 text-xs font-medium ${group.key === "avoid" ? "text-warn" : "text-ink-3"}`}>{group.label}</h3>
+              )}
+              <ul className="flex flex-wrap gap-2">
+                {group.surfaces.map((s) => {
+                  const selected = fromSurface?.id === s.id;
+                  return (
+                    <li
+                      key={s.id}
+                      className={`flex max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm ${selected ? "border-brand/45 bg-brand-soft/55" : "border-line bg-panel"}`}
+                    >
+                      <span className={`min-w-0 break-words font-medium ${s.kind === "forbidden" ? "text-ink-2 line-through decoration-ink-3/60" : group.key === "avoid" ? "text-ink-2" : "text-ink"}`}>{s.text}</span>
+                      <span className="shrink-0 text-[11px] text-ink-3">{LANG_LABEL[s.lang] ?? s.lang}</span>
+                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${KIND_TONE[s.kind]}`}>
+                        {KIND_LABEL[s.kind]}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </section>
 
         {term.bodyMd && (
@@ -360,28 +418,6 @@ export async function TermDetailPage({
           </span>
         </div>
 
-        {!completion.complete && (
-          <section className="mt-5 rounded-xl border border-warn/35 bg-warn-soft p-4 sm:p-5" aria-labelledby="completion-heading">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <h2 id="completion-heading" className="text-sm font-semibold text-ink text-balance">
-                  이 용어는 아직 함께 정리 중입니다
-                </h2>
-                <p className="mt-1 text-xs leading-5 text-ink-2">
-                  아래 항목 중 알고 있는 것 하나만 보태 주세요. 완벽하지 않아도 다음 사람이 이어서 다듬을 수 있습니다.
-                </p>
-                {term.status === "draft" && (
-                  <p className="mt-1 text-xs leading-5 text-ink-3">초안은 기본 검색과 AI 조회에 나타나지 않습니다.</p>
-                )}
-                <div className="mt-3 max-w-sm"><CompletionProgress completion={completion} /></div>
-                <div className="mt-2.5"><MissingFields completion={completion} /></div>
-              </div>
-              <Link href={`/edit/${term.slug}`} className="btn-primary shrink-0 self-start sm:self-auto">
-                정리 이어가기
-              </Link>
-            </div>
-          </section>
-        )}
       </article>
 
       <div className="mt-4 rounded-2xl border border-line bg-panel p-5 sm:p-8">

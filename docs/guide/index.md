@@ -60,7 +60,7 @@ Glossary는 특정 조직·팀·제품군이 사용하는 용어집을 관리하
 - [온톨로지와 관계 경로](/guide/data-model#ontology_predicates--관계-의미-카탈로그) — 승인 관계·위키 연결·제한적 그래프 확장
 - [협업과 관계도](/guide/collaboration) — 담당자, 업무 분류·태그, 그래프와 Confluence 임베드
 - [함께 정리](/guide/contribute) — 정리 대기, AI 제안·큐, 중복 작업
-- [필드 보완](/guide/contribute) — 한줄 정의·도메인·업무 분류 집중 작업
+- [항목별 보완](/guide/contribute) — 한줄 정의·도메인·업무 분류 집중 작업
 - [AI 활용과 챗봇](/guide/ai) — 작성 기준, AI·RAG 공급자 연결, 모델 선택과 보안
 - [에이전트 고도화 전략](/guide/agent-strategy) — 회의록·용어 RAG, 전문가 대화, 품질 평가 로드맵
 - [API 개요](/api/) — 인증과 에러 규약

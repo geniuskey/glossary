@@ -15,7 +15,7 @@ import { DefinitionReviewPanel } from "../definition-review-panel";
 import { IdentityReviewPanel, type IdentityReviewView } from "../identity-review-panel";
 
 export const metadata: Metadata = {
-  title: "필드 보완",
+  title: "항목별 보완",
   description: "대표 표기·확장명·추가 표기와 한줄 정의·분류를 AI와 함께 정비합니다.",
 };
 
@@ -109,8 +109,8 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
     : visibleClassificationPage;
 
   return (
-    <AppShell user={user} title="필드 보완" current="field-completion" roomy>
-      <nav aria-label="필드 보완 작업" className="mb-6 flex min-w-0 overflow-x-auto overflow-y-hidden border-b border-line">
+    <AppShell user={user} title="항목별 보완" current="field-completion" roomy>
+      <nav aria-label="항목별 보완 작업" className="mb-6 flex min-w-0 overflow-x-auto overflow-y-hidden border-b border-line">
         <Link href="/contribute/fields" aria-current={!field ? "page" : undefined} className={tabClass(!field)}>
           개요
         </Link>
@@ -181,7 +181,7 @@ function FieldOverview() {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 id="field-overview-title" className="text-2xl font-semibold tracking-tight text-ink text-balance">필드 보완</h1>
+            <h1 id="field-overview-title" className="text-2xl font-semibold tracking-tight text-ink text-balance">항목별 보완</h1>
             <HelpTip text="표기 정비와 비어 있는 한줄 정의·도메인·업무 분류를 골라 보완합니다. 세부 기준과 AI 추천은 각 작업 화면의 ?에서 확인합니다." />
           </div>
           <p className="mt-2 text-sm text-ink-2">필요한 필드만 골라 보완합니다.</p>

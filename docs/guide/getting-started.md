@@ -224,10 +224,10 @@ RAG 연결은 이 흐름에 필요하지 않으며, 기본 사용을 확인한 �
 | `/contribute?tab=agent` | 제안 검토 — 검토 대상 목록과 AI·규칙 제안 승인 |
 | `/contribute?tab=duplicates` | 중복 후보 검토 — 후보 쌍 비교·병합·분리·보류 |
 | `/contribute?tab=queue` | AI 작업 링크 — 검토 필요·대기·처리·실패 상태 |
-| `/contribute/fields` | 필드 보완 — 한줄 정의·도메인·업무 분류 작업 선택 |
-| `/contribute/fields?field=definition` | 필드 보완: 한줄 정의 — 본문 근거와 LLM 제안 표 |
-| `/contribute/fields?field=domain` | 필드 보완: 도메인 — 도메인이 비어 있는 용어 분류 |
-| `/contribute/fields?field=category` | 필드 보완: 업무 분류 — 업무 분류가 비어 있는 용어 분류 |
+| `/contribute/fields` | 항목별 보완 — 한줄 정의·도메인·업무 분류 작업 선택 |
+| `/contribute/fields?field=definition` | 항목별 보완: 한줄 정의 — 본문 근거와 LLM 제안 표 |
+| `/contribute/fields?field=domain` | 항목별 보완: 도메인 — 도메인이 비어 있는 용어 분류 |
+| `/contribute/fields?field=category` | 항목별 보완: 업무 분류 — 업무 분류가 비어 있는 용어 분류 |
 | `/admin` | 운영 개요와 관리자 설정 메뉴 (관리자 전용) |
 | `/admin?tab=home` | 홈 화면 — 첫 입력창(검색/챗봇)과 소개 문구 설정 |
 | `/admin?tab=brand` | 대표 색 프리셋 |
