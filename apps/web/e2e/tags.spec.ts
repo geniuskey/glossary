@@ -30,7 +30,8 @@ test.afterAll(clean);
 test("태그를 여러 개 등록하고 편집·필터에 재사용한다", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호").fill(password);
+  // 비밀번호 입력 옆 "비밀번호 보기" 토글도 이름에 "비밀번호"를 품는다. 부분 일치면 두 요소가 잡혀 strict mode로 실패한다.
+  await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
 

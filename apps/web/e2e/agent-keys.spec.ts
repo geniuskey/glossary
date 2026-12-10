@@ -28,7 +28,8 @@ test.afterAll(async () => {
 test("관리자 화면에서 에이전트 키를 교체하고 재접속 후에도 폐기할 수 있다", async ({ page, request }) => {
   await page.goto("/login");
   await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호").fill(password);
+  // 비밀번호 입력 옆 "비밀번호 보기" 토글도 이름에 "비밀번호"를 품는다. 부분 일치면 두 요소가 잡혀 strict mode로 실패한다.
+  await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/admin?tab=users");

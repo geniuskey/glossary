@@ -42,7 +42,8 @@ test("용어 등록부터 별칭 검색, 문서 점검과 이력 되돌리기까
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/login");
   await page.getByLabel("이메일").fill(email);
-  await page.getByLabel("비밀번호").fill(password);
+  // 비밀번호 입력 옆 "비밀번호 보기" 토글도 이름에 "비밀번호"를 품는다. 부분 일치면 두 요소가 잡혀 strict mode로 실패한다.
+  await page.getByLabel("비밀번호", { exact: true }).fill(password);
   await page.getByRole("button", { name: "로그인", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
 
