@@ -1,5 +1,5 @@
-import { and, eq, ne, sql } from "drizzle-orm";
-import { ssoWithdrawals, users } from "@glossary/db";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { apiKeys, sessions, ssoWithdrawals, users } from "@glossary/db";
 import { ssoSubjectHash } from "@/lib/auth/account-policy";
 import { getDb } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth/current-user";
@@ -84,7 +84,24 @@ export async function applySsoLogin(input: {
         return { ok: false as const, reason: "email_conflict" as const };
       }
       const patch = await syncPatch(tx, byEmail, identity, isAdmin, isEditor, refreshProfile);
-      const user = await applyPatch(tx, byEmail, { ...patch, externalId: identity.subject });
+      // 개방 가입은 이메일을 확인하지 않는다. 남의 회사 이메일로 먼저 가입해 둔 사람의 비밀번호·
+      // 세션·API 키가 여기서 그대로 이어지면, 진짜 주인이 SSO로 처음 들어오는 순간 IdP 그룹으로
+      // 올라간 역할을 그 사람이 쓴다(2026-12 리뷰). IdP가 확인한 것은 이메일의 주인이지 이 비밀번호의
+      // 주인이 아니므로 버린다. 예외 둘: 연결 전부터 관리자였던 계정은 개방 가입으로 생길 수 없고
+      // (설치·seed-admin·관리자 승격) SSO가 고장 났을 때 들어올 유일한 길이다. 로그인한 채
+      // 재동기화(expectedUserId)하는 사람은 비밀번호와 IdP를 둘 다 증명했고, 세션을 지우면
+      // 그 요청 중에 로그아웃된다.
+      const distrustCredentials = byEmail.role !== "admin" && !expectedUserId;
+      if (distrustCredentials) {
+        await tx.delete(sessions).where(eq(sessions.userId, byEmail.id));
+        await tx.update(apiKeys).set({ revokedAt: new Date() })
+          .where(and(eq(apiKeys.createdBy, byEmail.id), isNull(apiKeys.revokedAt)));
+      }
+      const user = await applyPatch(tx, byEmail, {
+        ...patch,
+        externalId: identity.subject,
+        ...(distrustCredentials ? { passwordHash: null } : {}),
+      });
       await tx.delete(ssoWithdrawals).where(eq(ssoWithdrawals.subjectHash, subjectHash));
       return {
         ok: true as const,

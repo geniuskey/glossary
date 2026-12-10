@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
-import { createDb, users } from "@glossary/db";
+import { apiKeys, createDb, sessions, users } from "@glossary/db";
 import { applySsoLogin } from "../src/lib/auth/sso/login.js";
 import { hashPassword } from "../src/lib/auth/password.js";
 
@@ -96,8 +96,67 @@ test("이메일이 같은 기존 계정에 sub를 붙인다", async () => {
   expect(result.user.id).toBe(existing!.id);
   const row = await rowOf(existing!.id);
   expect(row.externalId).not.toBeNull();
-  // 비밀번호는 남는다 — SSO가 꺼지면 원래대로 로그인할 수 있어야 한다.
-  expect(row.passwordHash).not.toBeNull();
+  // 개방 가입은 이메일을 확인하지 않아, 이 비밀번호가 이메일 주인의 것이라는 근거가 없다.
+  // 이어 붙인 뒤에는 SSO로만 들어온다(관리자만 예외 — 아래 테스트).
+  expect(row.passwordHash).toBeNull();
+});
+
+async function credentialsOf(userId: string) {
+  const [session] = await db.insert(sessions).values({ id: unique("session"), userId, expiresAt: new Date(Date.now() + 86_400_000) }).returning();
+  const [key] = await db.insert(apiKeys).values({ name: "먼저 만든 키", prefix: unique("p").slice(0, 24), keyHash: "x", createdBy: userId }).returning();
+  return {
+    async sessionAlive() { return (await db.select().from(sessions).where(eq(sessions.id, session!.id))).length === 1; },
+    async keyRevoked() { return (await db.select().from(apiKeys).where(eq(apiKeys.id, key!.id)))[0]!.revokedAt !== null; },
+  };
+}
+
+// 남의 회사 이메일로 먼저 가입해 둔 사람이, 진짜 주인이 SSO로 처음 들어와 관리자 그룹 역할로
+// 올라간 계정을 자기 비밀번호·세션·API 키로 이어 쓰던 탈취 경로(2026-12 리뷰).
+test("먼저 가입해 둔 계정에 SSO를 이으면 그 계정의 비밀번호·세션·API 키를 모두 끊는다", async () => {
+  const email = `${unique("squat")}@example.com`;
+  const [squatter] = await db.insert(users)
+    .values({ email, name: "먼저 가입한 사람", passwordHash: await hashPassword("attacker-password"), role: "viewer" })
+    .returning();
+  createdUserIds.push(squatter!.id);
+  const before = await credentialsOf(squatter!.id);
+
+  const result = await login({ identity: identity({ email }), isAdmin: true, autoCreate: true });
+
+  expect(result.ok && result.user).toMatchObject({ id: squatter!.id, role: "admin" });
+  expect((await rowOf(squatter!.id)).passwordHash).toBeNull();
+  expect(await before.sessionAlive()).toBe(false);
+  expect(await before.keyRevoked()).toBe(true);
+});
+
+test("연결 전부터 관리자였던 계정은 비밀번호·세션을 남긴다 — SSO가 고장 났을 때 들어올 길이다", async () => {
+  const email = `${unique("setup-admin")}@example.com`;
+  const [admin] = await db.insert(users)
+    .values({ email, name: "설치 관리자", passwordHash: await hashPassword("admin-password"), role: "admin" })
+    .returning();
+  createdUserIds.push(admin!.id);
+  const before = await credentialsOf(admin!.id);
+
+  const result = await login({ identity: identity({ email }), isAdmin: true, autoCreate: true });
+
+  expect(result.ok).toBe(true);
+  expect((await rowOf(admin!.id)).passwordHash).not.toBeNull();
+  expect(await before.sessionAlive()).toBe(true);
+  expect(await before.keyRevoked()).toBe(false);
+});
+
+test("로그인한 채 자기 계정에 SSO를 잇는 재동기화는 비밀번호·세션을 남긴다", async () => {
+  const email = `${unique("self-link")}@example.com`;
+  const [member] = await db.insert(users)
+    .values({ email, name: "직접 잇는 사람", passwordHash: await hashPassword("own-password"), role: "editor" })
+    .returning();
+  createdUserIds.push(member!.id);
+  const before = await credentialsOf(member!.id);
+
+  const result = await login({ identity: identity({ email }), isAdmin: false, autoCreate: false, refreshProfile: true, expectedUserId: member!.id });
+
+  expect(result.ok).toBe(true);
+  expect((await rowOf(member!.id)).passwordHash).not.toBeNull();
+  expect(await before.sessionAlive()).toBe(true);
 });
 
 test("이메일 연결을 허용하지 않으면 같은 이메일의 기존 계정에 sub를 붙이지 않는다", async () => {
