@@ -32,10 +32,10 @@ export default async function NewTermPage({ searchParams }: { searchParams: Prom
           ← 시트
         </Link>
         <div className="flex min-w-0 items-baseline gap-2">
-          <h1 className="truncate text-base font-semibold tracking-tight text-ink">새 용어</h1>
+          <h1 className="shrink-0 text-base font-semibold tracking-tight text-ink">새 용어</h1>
           {/* 표에서도 한 줄 추가가 되므로, 이 화면이 존재하는 이유(표기·정의까지
               한 번에 넣는 경우)를 한 줄로 알려준다. */}
-          <p className="min-w-0 truncate text-[11px] text-ink-3">
+          <p className="hidden min-w-0 truncate text-[11px] text-ink-3 sm:block">
             아는 정보까지만 등록해도 괜찮습니다. 초안으로 시작해 <Link href="/contribute" className="link">함께 정리</Link>에서 이어서 채운 뒤 공개합니다.
           </p>
         </div>

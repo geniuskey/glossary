@@ -61,7 +61,7 @@ export function MeetingDocumentsPanel({ initialMeetings, confluenceUrl }: { init
 
   return <div className="space-y-5">
     <header>
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand">Source inbox</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand">회의록 정리</p>
       <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink">회의 지식 인박스</h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-2">회의록 원문은 Confluence에서 작성·수정합니다. 이 화면에는 원문을 복사해 쌓지 않고, 재사용할 결정·원칙·용어를 위키와 용어집으로 승격하는 흐름만 남깁니다.</p>
     </header>

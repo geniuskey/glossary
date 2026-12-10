@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { DEFAULT_SPLIT_OPTIONS, needsReview, REVIEW_OPTIONAL_COLUMNS, reviewColumns, type ReviewOptionalColumn, type ReviewDecision, type ReviewReport, type ReviewRow } from "@/lib/import/review";
 import { MAX_IMPORT_BYTES } from "@/lib/import/format";
 import type { DuplicateCandidate } from "@/lib/ai/duplicate-review";
@@ -25,7 +25,9 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
   const [completed, setCompleted] = useState<number[]>([]);
   const [uncertain, setUncertain] = useState(false);
   const [duplicates, setDuplicates] = useState<{ rowNumber: number; candidates: DuplicateCandidate[] } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const sourceInput = useRef<HTMLInputElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const hasUnsavedWork = !finished && (Boolean(file) || Boolean(text.trim()) || Boolean(report) || dirty);
   useUnsavedChanges(hasUnsavedWork);
   useEffect(() => onDirtyChange?.(hasUnsavedWork), [hasUnsavedWork, onDirtyChange]);
@@ -36,11 +38,12 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
     setDuplicates(null);
   }
 
-  async function inspect(apply = false) {
-    if (busyRef.current || (!file && !text.trim())) return;
+  // 붙여넣기·파일 선택 직후에는 setFile/setText가 아직 반영되기 전이라, 방금 받은 값을 직접 넘긴다.
+  async function inspect(apply = false, source: { file: File | null; text: string } = { file, text }) {
+    if (busyRef.current || (!source.file && !source.text.trim())) return;
     busyRef.current = true; setBusy(true); onBusyChange?.(true); setError(""); setMessage("");
     const body = new FormData();
-    if (file) body.set("file", file); else body.set("text", text);
+    if (source.file) body.set("file", source.file); else body.set("text", source.text);
     body.set("hasHeaders", String(hasHeaders));
     const clean = (values: string[]) => [...new Set(values.map((v) => v.trim()).filter(Boolean))];
     body.set("review", JSON.stringify({ options, columns: selectedColumns, decisions: report?.rows.map(({ rowNumber, en, ko, skip, approval, mergeIntoRow, mergeIntoTerm }) => ({ rowNumber, en: clean(en), ko: clean(ko), skip, approval, mergeIntoRow, mergeIntoTerm })) ?? [] }));
@@ -55,7 +58,10 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
       setCompleted(saved);
       const savedSet = new Set(saved);
       next.rows = next.rows.map((row) => savedSet.has(row.rowNumber) ? { ...row, skip: true } : row);
+      const firstPreview = !report && !apply;
       setReport(next); setDirty(false);
+      // 미리보기 결과는 입력 칸 아래에 생겨 화면 밖에 있다. 처음 볼 때만 결과로 데려간다.
+      if (firstPreview) requestAnimationFrame(() => summaryRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
       if (result.needsReview) {
         setMessage("검사 결과가 바뀐 행이 있습니다. 내용을 확인하고 다시 승인해 주세요.");
         setOnlyPending(true); setIndex(0);
@@ -100,6 +106,28 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
     finally { busyRef.current = false; setBusy(false); onBusyChange?.(false); }
   }
 
+  function chooseFile(next: File | null) {
+    reset();
+    if (next && (next.size > MAX_IMPORT_BYTES || !next.name.toLowerCase().endsWith(".xlsx"))) {
+      setError("10MB 이하의 xlsx 파일을 선택해 주세요."); setFile(null);
+      if (sourceInput.current) sourceInput.current.value = "";
+      return;
+    }
+    setFile(next);
+    if (next) { setText(""); void inspect(false, { file: next, text: "" }); }
+  }
+
+  function clearFile() {
+    reset(); setFile(null);
+    if (sourceInput.current) sourceInput.current.value = "";
+  }
+
+  function onDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault(); setDragging(false);
+    if (busy || report) return;
+    chooseFile(event.dataTransfer.files?.[0] ?? null);
+  }
+
   const pending = report?.rows.filter(needsReview) ?? [];
   const visible = report?.rows.filter((row) => !onlyPending || needsReview(row)) ?? [];
   const position = Math.min(index, Math.max(0, visible.length - 1));
@@ -136,19 +164,31 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
       </div>
       <p className="rounded border border-line bg-panel-2 px-3 py-2 text-sm" aria-live="polite">입력 열 순서: {columns.map((column, i) => `${i + 1}. ${column.label}`).join(" → ")}</p>
       <p className="text-xs text-ink-3">영문·한글 두 열은 항상 포함해 주세요. 한쪽 언어의 값은 비워둘 수 있습니다. 선택한 추가 열은 위 순서로 뒤에 붙이고, 값이 없으면 셀을 비워두세요.</p>
-      <label className="block text-sm font-medium">xlsx 파일 (첫 행은 열 이름)
-        <input ref={sourceInput} className="mt-2 block w-full text-sm" type="file" accept=".xlsx" onChange={(event) => {
-          const next = event.target.files?.[0] ?? null; reset();
-          if (next && (next.size > MAX_IMPORT_BYTES || !next.name.toLowerCase().endsWith(".xlsx"))) {
-            setError("10MB 이하의 xlsx 파일을 선택해 주세요."); setFile(null); event.target.value = ""; return;
-          }
-          setFile(next); if (next) setText("");
-        }} />
-      </label>
+      <div>
+        <p className="text-sm font-medium">xlsx 파일 <span className="font-normal text-ink-3">(첫 행은 열 이름)</span></p>
+        <label
+          onDragOver={(event) => { event.preventDefault(); if (!busy && !report) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={`mt-2 flex min-h-16 cursor-pointer flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-sm transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-brand ${dragging ? "border-brand bg-brand-soft/50" : "border-line-strong bg-panel hover:bg-panel-2"}`}
+        >
+          <input ref={sourceInput} className="sr-only" type="file" accept=".xlsx" onChange={(event: ChangeEvent<HTMLInputElement>) => chooseFile(event.target.files?.[0] ?? null)} />
+          {file ? <span className="min-w-0 truncate font-medium text-ink">{file.name} <span className="font-normal text-ink-3">· {Math.max(1, Math.round(file.size / 1024)).toLocaleString("ko-KR")}KB</span></span>
+            : <span className="text-ink-2">{dragging ? "여기에 놓으면 바로 미리 봅니다" : "xlsx 파일을 끌어다 놓거나 눌러서 고르세요"}</span>}
+          <span className="btn-quiet btn-sm shrink-0" aria-hidden="true">{file ? "다른 파일" : "파일 선택"}</span>
+        </label>
+        {file && !report && !busy && <button type="button" className="link mt-1 text-xs" onClick={clearFile}>파일 지우고 붙여넣기로 하기</button>}
+      </div>
       <label className="block text-sm font-medium">또는 엑셀에서 복사해 붙여넣기
         <textarea className="mt-2 min-h-28 w-full rounded border border-line bg-panel p-3 font-mono text-sm" value={text}
           placeholder={`${columns.map((column) => column.label).join("\t")}\n${columns.map((column) => column.example).join("\t")}`}
-          onChange={(event) => { reset(); setText(event.target.value); setFile(null); if (sourceInput.current) sourceInput.current.value = ""; }} />
+          onChange={(event) => {
+            const next = event.target.value;
+            reset(); setText(next); setFile(null); if (sourceInput.current) sourceInput.current.value = "";
+            // 붙여넣기는 입력이 끝난 것이라 바로 미리 본다. 타이핑 중에는 기다린다.
+            const inputType = (event.nativeEvent as InputEvent).inputType;
+            if ((inputType === "insertFromPaste" || inputType === "insertFromDrop") && next.trim()) void inspect(false, { file: null, text: next });
+          }} />
       </label>
       {!file && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hasHeaders} onChange={(event) => { reset(); setHasHeaders(event.target.checked); }} />첫 행이 열 이름입니다 (영문·한글 헤더는 자동 인식)</label>}
       <div className="flex flex-wrap items-center gap-4 text-sm"><span>표기 구분자</span>
@@ -157,12 +197,15 @@ export function ImportReview({ initialText = "", onApplied, onBusyChange, onDirt
       </div>
       <p className="text-xs text-ink-3">괄호·따옴표 안 구분자는 유지합니다. 헤더가 없으면 위 열 순서대로 읽고, 헤더가 있으면 열 이름으로 연결합니다. 도메인은 쉼표·줄바꿈으로 구분하며, 한줄 정의·본문은 나누지 않습니다. 최대 5,000행.</p>
     </fieldset>
-    {!report && <button type="button" className="btn-primary" disabled={busy || (!file && !text.trim())} onClick={() => void inspect()}>분리 결과 미리보기</button>}
+    {!report && <div className="flex flex-wrap items-center gap-3">
+      <button type="button" className="btn-primary" disabled={busy || (!file && !text.trim())} onClick={() => void inspect()}>분리 결과 미리보기</button>
+      <span className="text-xs text-ink-3">파일을 고르거나 붙여 넣으면 바로 미리 봅니다. 열·구분자를 바꾼 뒤에는 버튼을 눌러 주세요.</span>
+    </div>}
     {busy && <p role="status" className="text-sm text-ink-2">{report ? "검사·저장 처리 중…" : "표기를 나누고 충돌을 검사하고 있습니다…"}</p>}
     {error && <p role="alert" className="note-danger">{error}</p>}
     {message && <p role="status" className="note-warn">{message}</p>}
     {report && <>
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+      <div ref={summaryRef} className="flex scroll-mt-20 flex-wrap items-center gap-3 text-sm">
         <span>전체 {report.rows.length + report.errors.length}행 · 검토 필요 {pending.length}행 · 등록 대상 {included}행</span>
         <button type="button" className="btn-quiet btn-sm" disabled={busy} onClick={downloadReview}>원본·검토 기록 내려받기</button>
         <button type="button" className="btn-quiet btn-sm" disabled={busy} onClick={reset}>입력부터 다시 시작</button>

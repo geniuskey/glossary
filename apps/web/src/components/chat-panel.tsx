@@ -504,9 +504,11 @@ export function ChatPanel({ enabled, initialSessionId, initialQuestion, setupHre
 
   return (
     <div className="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[18rem_minmax(0,1fr)] md:grid-rows-1">
-      <aside className="flex min-h-0 flex-col rounded-xl border border-line bg-panel p-3 md:h-full md:rounded-none md:border-y-0 md:border-l-0 md:border-r" aria-label="챗봇 대화 기록">
-        <button type="button" className="btn-primary w-full" onClick={newConversation} disabled={busy}>새 대화</button>
-        <div className="mt-2 flex gap-2 overflow-x-auto pb-1 md:min-h-0 md:flex-1 md:block md:space-y-1 md:overflow-y-auto md:pb-0">
+      {/* 좁은 화면에서는 대화 기록을 한 줄로 접는다. 세로로 쌓으면 빈 기록 카드가 첫 화면을 차지해
+          입력칸이 화면 아래로 밀린다. */}
+      <aside className="flex min-h-0 items-center gap-2 rounded-xl border border-line bg-panel p-2 md:h-full md:flex-col md:items-stretch md:gap-0 md:p-3 md:rounded-none md:border-y-0 md:border-l-0 md:border-r" aria-label="챗봇 대화 기록">
+        <button type="button" className="btn-primary shrink-0 md:w-full" onClick={newConversation} disabled={busy}>새 대화</button>
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto md:mt-2 md:min-h-0 md:flex-1 md:block md:space-y-1 md:overflow-y-auto md:pb-0">
           {sessions.map((session) => (
             <Link
               key={session.id}
@@ -528,7 +530,7 @@ export function ChatPanel({ enabled, initialSessionId, initialQuestion, setupHre
               <span className="mt-0.5 block text-[10px] text-ink-3">{new Date(session.updatedAt).toLocaleDateString("ko-KR")} · {session.messageCount}개 메시지</span>
             </Link>
           ))}
-          {!historyLoading && sessions.length === 0 && <p className="px-2 py-3 text-center text-xs text-ink-3">저장된 대화가 없습니다.</p>}
+          {!historyLoading && sessions.length === 0 && <p className="px-2 text-xs text-ink-3 md:py-3 md:text-center">저장된 대화가 없습니다.</p>}
         </div>
       </aside>
 

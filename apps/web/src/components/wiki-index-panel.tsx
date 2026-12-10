@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { WIKI_PAGE_SIZE_OPTIONS } from "@/lib/wiki/list-params";
+import { AutoSubmitSelect } from "./auto-submit-select";
 
 interface WikiPage {
   id: string;
@@ -61,7 +62,9 @@ export function WikiIndexPanel({
     </header>
 
     <div className="card flex flex-wrap items-center justify-between gap-3 p-3">
-      <form action="/w" method="get" role="search" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      {/* flex-1(기준 0)이면 좁은 화면에서 검색 폼이 0까지 줄고 입력칸이 "제목" 두 글자 폭으로 눌린다.
+          18rem을 못 받으면 필터가 아래 줄로 내려간다. */}
+      <form action="/w" method="get" role="search" className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
         <label htmlFor="wiki-search" className="sr-only">위키 문서 검색</label>
         <input
           id="wiki-search"
@@ -80,15 +83,15 @@ export function WikiIndexPanel({
       <form action="/w" method="get" className="flex items-center gap-2">
         {query && <input type="hidden" name="q" value={query} />}
         <label htmlFor="wiki-tag-filter" className="whitespace-nowrap text-xs text-ink-2">태그</label>
-        <select id="wiki-tag-filter" className="field w-auto py-2 text-sm" name="tag" defaultValue={tag}>
+        <AutoSubmitSelect id="wiki-tag-filter" className="field w-auto py-2 text-sm" name="tag" defaultValue={tag}>
           <option value="">전체</option>
           {tagOptions.map((option) => <option key={option} value={option}>#{option}</option>)}
-        </select>
+        </AutoSubmitSelect>
         <label htmlFor="wiki-page-size" className="whitespace-nowrap text-xs text-ink-2">페이지당</label>
-        <select id="wiki-page-size" className="field w-auto py-2 text-sm" name="pageSize" defaultValue={String(pageSize)}>
+        <AutoSubmitSelect id="wiki-page-size" className="field w-auto py-2 text-sm" name="pageSize" defaultValue={String(pageSize)}>
           {WIKI_PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}개</option>)}
-        </select>
-        <button className="btn-quiet btn-sm" type="submit">적용</button>
+        </AutoSubmitSelect>
+        <noscript><button className="btn-quiet btn-sm" type="submit">적용</button></noscript>
         {tag && <Link className="btn-quiet btn-sm" href={pageHref(1, query, pageSize, "")}>태그 해제</Link>}
       </form>
     </div>

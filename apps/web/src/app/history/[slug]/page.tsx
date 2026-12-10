@@ -5,6 +5,7 @@ import { loadTermForPage, termPageMetadata } from "@/lib/terms/page-metadata";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listRevisions } from "@/lib/terms/update";
 import { displayName, isoDate, relativeTime } from "@/lib/ui/format";
+import { revisionMessageLabel } from "@/lib/terms/revision-message";
 import { RevertButton } from "./revert-button";
 
 export function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -76,7 +77,7 @@ export default async function TermHistoryPage({ params }: { params: Promise<{ sl
               </span>
               {i === 0 && <span className="chip chip-on">현재</span>}
             </div>
-            {r.message && <p className="mt-0.5 text-sm text-ink-2">{r.message}</p>}
+            {r.message && <p className="mt-0.5 text-sm text-ink-2" title={r.message}>{revisionMessageLabel(r.message)}</p>}
             {i > 0 && currentRevision > 0 && (
               <div className="mt-1.5">
                 <RevertButton

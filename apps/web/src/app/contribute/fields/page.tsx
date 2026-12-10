@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { loadAiConfig, publicAiConfig } from "@/lib/ai/config";
 import { listBusinessCategories } from "@/lib/terms/categories";
-import { filterClassificationReviewCandidates, listClassificationReviewCandidates, type ClassificationReviewKind } from "@/lib/terms/classification-review";
+import { countFieldGaps, filterClassificationReviewCandidates, listClassificationReviewCandidates, type ClassificationReviewKind } from "@/lib/terms/classification-review";
 import { listDomains } from "@/lib/terms/domains";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDefinitionReviewCandidates } from "@/lib/ai/definition-review";
@@ -165,7 +165,7 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
           </nav>}
         </section>
       ) : (
-        <FieldOverview />
+        <FieldOverview gaps={await countFieldGaps()} />
       )}
     </AppShell>
   );
@@ -175,7 +175,7 @@ function tabClass(active: boolean): string {
   return `relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${active ? "border-brand text-brand" : "border-transparent text-ink-3 hover:text-ink"}`;
 }
 
-function FieldOverview() {
+function FieldOverview({ gaps }: { gaps: Partial<Record<FieldKey, number>> }) {
   return (
     <section aria-labelledby="field-overview-title">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -192,8 +192,10 @@ function FieldOverview() {
         </div>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-3">
-        {FIELD_ITEMS.map((item, index) => (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {FIELD_ITEMS.map((item, index) => {
+          const gap = gaps[item.key];
+          return (
           <Link key={item.key} href={item.href} className="card group flex items-center justify-between gap-3 p-4 transition hover:border-brand/40 hover:bg-panel-2/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <div className="min-w-0">
               <div className="flex items-center gap-3">
@@ -201,10 +203,12 @@ function FieldOverview() {
                 <h3 className="truncate text-base font-semibold text-ink">{item.label}</h3>
               </div>
               <p className="mt-1 pl-7 text-xs text-ink-2">{item.summary}</p>
+              {gap !== undefined && <p className={`mt-2 pl-7 text-xs font-medium tabular-nums ${gap > 0 ? "text-warn" : "text-ink-3"}`}>{gap > 0 ? `${gap.toLocaleString("ko-KR")}개 남음` : "모두 채움"}</p>}
             </div>
-            <span className="btn-quiet btn-sm shrink-0 group-hover:text-brand">열기 <span aria-hidden>→</span></span>
+            <span className="btn-quiet btn-sm shrink-0 group-hover:text-brand">{gap ? "시작" : "열기"} <span aria-hidden>→</span></span>
           </Link>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

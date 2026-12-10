@@ -97,3 +97,15 @@ export async function filterClassificationReviewCandidates(
     return [{ ...candidate, disposition: decision?.disposition }];
   });
 }
+
+/** 항목별 보완 개요의 카드마다 남은 작업 수. 각 작업 화면의 후보 조건과 같은 조건으로 센다. */
+export async function countFieldGaps(): Promise<{ definition: number; domain: number; category: number }> {
+  const [row] = await getDb()
+    .select({
+      definition: sql<number>`count(*) filter (where btrim(coalesce(${terms.bodyMd}, '')) <> '' and btrim(coalesce(${terms.definitionMd}, '')) = '')::int`,
+      domain: sql<number>`count(*) filter (where ${terms.replacedById} is null and cardinality(${terms.domain}) = 0)::int`,
+      category: sql<number>`count(*) filter (where ${terms.replacedById} is null and cardinality(${terms.category}) = 0)::int`,
+    })
+    .from(terms);
+  return { definition: row?.definition ?? 0, domain: row?.domain ?? 0, category: row?.category ?? 0 };
+}

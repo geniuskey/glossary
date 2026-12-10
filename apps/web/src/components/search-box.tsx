@@ -186,13 +186,18 @@ export function SearchBox({
             "field",
             compact
               ? "h-9 rounded-lg border-line bg-panel-2/70 pl-10 pr-12 text-base shadow-none hover:bg-panel focus:bg-panel sm:text-sm"
-              : "h-14 rounded-xl pl-12 pr-5 text-base shadow-sm",
+              : "h-14 rounded-xl pl-12 pr-24 text-base shadow-sm",
           )}
         />
-        {compact && (
+        {compact ? (
           <button type="submit" aria-label="용어 검색 실행" title="검색 (입력창 이동: /)"
             className="btn-quiet absolute right-0.5 top-1/2 h-8 w-10 -translate-y-1/2 p-0">
             <span className="text-xs font-medium">검색</span>
+          </button>
+        ) : (
+          // 버튼을 입력칸 아래에 두면 입력칸과 떨어져 보여 Enter를 모르는 사람이 한 번 더 찾는다.
+          <button type="submit" className="btn-primary absolute right-2 top-1/2 h-10 -translate-y-1/2 px-5">
+            검색
           </button>
         )}
 
@@ -249,14 +254,11 @@ export function SearchBox({
         )}
       </div>
 
-      {!compact && <div className="mt-3 flex items-center gap-2 px-1">
-        <button type="submit" className="btn-primary min-h-10 px-6">
-          검색
-        </button>
+      {!compact && <div className="mt-2 flex items-center gap-2 px-1">
         {/* 같은 입력을 시트의 q 필터로 그대로 넘긴다. formAction은 이 버튼으로
             제출할 때만 action을 바꾸므로 입력값을 두 번 적을 필요가 없다. */}
         <button type="submit" formAction="/sheet" className="btn-quiet btn-sm">
-          시트에서 보기
+          시트에서 찾기 →
         </button>
       </div>}
     </form>

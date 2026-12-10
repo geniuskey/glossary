@@ -63,10 +63,34 @@ function iconClass(active: boolean): string {
 }
 
 export function AdminNavigation({ current }: { current: AdminTab }) {
+  const items: { key: AdminTab; label: string }[] = [
+    { key: "overview", label: "운영 개요" },
+    ...ADMIN_NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ key: item.key as AdminTab, label: item.label }))),
+  ];
   return (
-    <aside className="mb-8 lg:mb-0" aria-label="관리자 메뉴">
-      <div className="rounded-xl border border-line bg-panel p-3 lg:sticky lg:top-20 lg:border-0 lg:bg-transparent lg:p-0">
-        <nav className="grid gap-5 sm:grid-cols-2 lg:block" aria-label="관리자 하위 메뉴">
+    <aside className="mb-6 lg:mb-0" aria-label="관리자 메뉴">
+      {/* 좁은 화면에서 전체 메뉴(설명 포함 열네 줄)를 위에 펼치면 고른 화면의 내용이 두 화면 아래로
+          밀린다. 한 줄 가로 목록으로 접고, 현재 위치는 앞에 따로 적어 스크롤 밖에 있어도 보이게 한다. */}
+      <div className="lg:hidden">
+        <p className="mb-1.5 text-[11px] text-ink-3">관리 메뉴 · <span className="font-medium text-ink-2">{items.find((item) => item.key === current)?.label}</span></p>
+        <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" aria-label="관리자 하위 메뉴 (간단히)">
+          {items.map((item) => (
+            <Link
+              key={item.key}
+              href={adminTabHref(item.key)}
+              aria-current={current === item.key ? "page" : undefined}
+              className={cx(
+                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors",
+                current === item.key ? "border-brand/40 bg-brand-soft font-medium text-brand" : "border-line bg-panel text-ink-2 hover:text-ink",
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <div className="hidden lg:sticky lg:top-20 lg:block">
+        <nav aria-label="관리자 하위 메뉴">
           <div>
             <Link
               href={adminTabHref("overview")}

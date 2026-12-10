@@ -116,14 +116,14 @@ export default async function ContributePage({ searchParams }: { searchParams: P
       {tab === "edit" && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-ink-3">
           <p>내가 맡은 용어를 먼저, 부족한 정보가 많고 오래 기다린 순으로 보여드립니다.</p>
-          <span className="font-mono tabular-nums">{queue.total.toLocaleString("ko-KR")}개</span>
+          <span className="shrink-0 tabular-nums">대상 용어 <span className="font-mono">{queue.total.toLocaleString("ko-KR")}</span>개</span>
         </div>
       )}
 
       {tab === "agent" && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-ink-3">
           <p>AI와 규칙이 만든 제안을 사람의 판단으로 승인하거나 거절합니다. 용어를 선택하면 필요한 경우 해당 용어의 검토를 준비합니다.</p>
-          <span className="font-mono tabular-nums">{queue.total.toLocaleString("ko-KR")}개</span>
+          <span className="shrink-0 tabular-nums">대상 용어 <span className="font-mono">{queue.total.toLocaleString("ko-KR")}</span>개</span>
         </div>
       )}
 

@@ -198,8 +198,7 @@ export async function TermDetailPage({
           {/* 주 버튼은 묶음 끝에 둔다. 가운데 끼어 있으면 "편집"이 보조 버튼 사이에서
               먼저 눈에 띄지 않는다. viewer는 /edit에서 이 화면으로 되돌려지므로
               편집·AI 검토를 아예 보여주지 않는다 — 누르면 말없이 튕기는 버튼이 된다. */}
-          {/* ml-5 = 책등(4px) + gap(16px). 아래 줄로 내려갔을 때 이름과 같은 선에서 시작한다. */}
-          <div className="ml-5 flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             <Link href={`/graph?view=semantic&focus=${encodeURIComponent(term.slug)}`} className="btn-ghost btn-sm">
               의미 관계
             </Link>

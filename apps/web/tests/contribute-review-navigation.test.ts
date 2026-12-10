@@ -38,7 +38,7 @@ test("검토 큐의 제안 보기는 해당 용어를 제안 검토 화면에 �
   expect(fieldsPage).toContain("ClassificationReviewPanel");
   expect(fieldsPage).toContain("listClassificationReviewCandidates(classificationKind, CLASSIFICATION_REVIEW_PAGE_SIZE + 1, query");
   expect(fieldsPage).toContain('basePath="/contribute/fields"');
-  const fieldsOverviewIndex = fieldsPage.indexOf("function FieldOverview()");
+  const fieldsOverviewIndex = fieldsPage.indexOf("function FieldOverview(");
   const fieldsNavIndex = fieldsPage.indexOf('<nav aria-label="항목별 보완 작업"');
   expect(fieldsOverviewIndex).toBeGreaterThan(fieldsNavIndex);
   expect(fieldsPage).toContain('import { HelpTip } from "@/components/help-tip";');
@@ -78,4 +78,17 @@ test("검토 큐의 제안 보기는 해당 용어를 제안 검토 화면에 �
   expect(reviewPanel).toContain("AgentTermList");
   expect(reviewPanel).toContain("router.replace(`/contribute?tab=agent&termId=");
   expect(reviewPanel.indexOf("term.id === initialTermId")).toBeLessThan(reviewPanel.indexOf("const actionable"));
+});
+
+test("항목별 보완 개요 카드는 각 작업 화면과 같은 조건으로 남은 수를 센다", () => {
+  const review = readFileSync(path.join(testDir, "..", "src", "lib", "terms", "classification-review.ts"), "utf8");
+  const definition = readFileSync(path.join(testDir, "..", "src", "lib", "ai", "definition-review.ts"), "utf8");
+  const counter = review.slice(review.indexOf("export async function countFieldGaps"));
+  // 개수와 목록 조건이 갈라지면 "3개 남음"을 눌렀는데 빈 목록이 나온다.
+  expect(definition).toContain("sql`btrim(coalesce(${terms.bodyMd}, '')) <> ''`");
+  expect(definition).toContain("sql`btrim(coalesce(${terms.definitionMd}, '')) = ''`");
+  expect(counter).toContain("btrim(coalesce(${terms.bodyMd}, '')) <> '' and btrim(coalesce(${terms.definitionMd}, '')) = ''");
+  expect(review).toContain("sql`cardinality(${terms.domain}) = 0`");
+  expect(counter).toContain("${terms.replacedById} is null and cardinality(${terms.domain}) = 0");
+  expect(counter).toContain("${terms.replacedById} is null and cardinality(${terms.category}) = 0");
 });

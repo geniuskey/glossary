@@ -107,7 +107,7 @@ export function SheetShare({ baseQuery, filters, domains, categories, topics }: 
         setOpen(true);
       }}>
         {/* 좁은 화면에서 "공유"로 줄이는 이유는 terms-grid.tsx의 밀도 메뉴 주석과 같다. */}
-        <IconShare /> 공유<span className="max-sm:hidden">하기</span>
+        <IconShare /> <span>공유<span className="max-sm:hidden">하기</span></span>
       </button>
 
       {open && createPortal(
