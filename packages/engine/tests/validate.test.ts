@@ -182,6 +182,37 @@ describe("중국어·일본어 문서", () => {
   });
 });
 
+describe("일반어는 미등록 후보가 아니다", () => {
+  const candidates = (document: string) =>
+    validateDocument(document, [], { format: "plain" })
+      .findings.filter((finding) => finding.rule === "unregistered").map((finding) => finding.text);
+
+  test("한국어 문장 속 일반 영단어·업무 약어를 거른다", () => {
+    expect(candidates("이 glossary 문서는 CEO 보고용이며 USD 기준 Update 내역을 담는다.")).toEqual([]);
+    expect(candidates("공정 담당자가 CMP slurry와 wafer 상태를 GLOSSARY에 적었다.")).toEqual(["CMP", "slurry", "wafer"]);
+  });
+
+  test("정의문의 일반 한국어 낱말과 형용사 관형형을 거른다", () => {
+    expect(candidates("문서란 기록이다. 커다란 웨이퍼를 쓴다. 식각이란 막을 깎는 공정이다.")).toEqual(["식각"]);
+  });
+
+  test("일반 수식어 하이픈 복합어는 거르고 기술 복합어는 남긴다", () => {
+    expect(candidates("real-world 조건과 high-speed 인터페이스, five-year 계획")).toEqual([]);
+    expect(candidates("The sensor uses time-of-flight and single-photon detection.")).toEqual(["time-of-flight", "single-photon"]);
+  });
+
+  test("영어 문장의 제목·이름 구절은 후보가 아니고 약어를 정의할 때만 받는다", () => {
+    expect(candidates("Late Breaking News: Jeffrey Mathews joins the Editorial Team.")).toEqual([]);
+    expect(candidates("The Image Signal Processor (ISP) handles demosaicing.")).toEqual(["Image Signal Processor", "ISP"]);
+    expect(candidates("이 블록은 Image Signal Processor 역할을 한다.")).toEqual(["Image Signal Processor"]);
+    expect(candidates("자세한 내용은 Recent Comments 메뉴에 있다.")).toEqual([]);
+  });
+
+  test("웹 주소 형태의 표기는 후보가 아니다", () => {
+    expect(candidates("출처는 kilopixel.net 블로그다.")).toEqual([]);
+  });
+});
+
 // DB에 저장하는 표기 키(normalizeSurface)와 문서 쪽 투영이 갈라지면 매칭이 에러 없이
 // 0건이 된다. 표기를 그대로 문서로 넣었을 때 표기 전체가 잡히는지로 두 쪽을 맞춰 본다.
 describe("표기 정규화와 문서 투영의 일치", () => {

@@ -30,6 +30,7 @@ const OPERATION_LABEL: Record<string, string> = {
   "rag.reranker.meeting-query": "회의록 검색 Reranker",
   "rag.reranker.query": "용어 검색 Reranker",
   "rag.reranker.wiki-query": "위키 검색 Reranker",
+  "validate.candidate-refine": "문서 점검 후보 정제",
 };
 
 const ERROR_CODE_LABEL: Record<string, string> = {

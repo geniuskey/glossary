@@ -18,3 +18,4 @@ export type {
   ValidationSeverity,
   ValidationStats,
 } from "./validate.js";
+export { isGeneralEnglish, isGeneralKorean, isGeneralTitlePhrase } from "./general-vocabulary.js";

@@ -90,6 +90,8 @@ import * as candidatePromoteRoute from "../src/app/api/v1/candidates/[id]/promot
 import * as lexiconRoute from "../src/app/api/v1/lexicon/route.js";
 import * as validateRoute from "../src/app/api/v1/validate/route.js";
 import * as validateBatchRoute from "../src/app/api/v1/validate/batch/route.js";
+import * as validateRefineRoute from "../src/app/api/v1/validate/refine/route.js";
+import * as candidateReviewRoute from "../src/app/api/v1/candidates/review/route.js";
 
 // 라우트 모듈은 실제 핸들러(GET/POST/...)마다 서로 다른 인자 개수를 요구하므로
 // (예: DELETE는 (request, context)) 여기서는 이름으로 임의 접근한 뒤 405 스텁/
@@ -222,6 +224,8 @@ const ROUTES: Array<{ name: string; mod: RouteModule; allowed: readonly string[]
   { name: "lexicon", mod: lexiconRoute, allowed: ["GET"], allow: "GET, HEAD" },
   { name: "validate", mod: validateRoute, allowed: ["POST"], allow: "POST" },
   { name: "validate/batch", mod: validateBatchRoute, allowed: ["POST"], allow: "POST" },
+  { name: "validate/refine", mod: validateRefineRoute, allowed: ["POST"], allow: "POST" },
+  { name: "candidates/review", mod: candidateReviewRoute, allowed: ["POST"], allow: "POST" },
 ];
 
 test("에러 응답이 규약 형태를 지킨다", async () => {

@@ -1,4 +1,5 @@
 import { caseSensitiveKey, foldCase, normalizeSurface } from "./normalize.js";
+import { isGeneralEnglish, isGeneralKorean, isGeneralTitlePhrase, leadingTitleWords } from "./general-vocabulary.js";
 
 export type SurfaceKind =
   | "canonical"
@@ -99,6 +100,12 @@ interface ProjectedChar {
 }
 
 interface SourceRange {
+  start: number;
+  end: number;
+}
+
+interface Occurrence {
+  text: string;
   start: number;
   end: number;
 }
@@ -460,12 +467,28 @@ function isEnglishCandidate(document: string, text: string, start: number, end: 
   const previous = previousCodePoint(document, start);
   const next = nextCodePoint(document, end);
   if ((previous && /[A-Za-z0-9_]/.test(previous)) || (next && /[A-Za-z0-9_]/.test(next))) return false;
+  if (isGeneralEnglish(text)) return false;
   // Technical spelling carries evidence even in an English-only document.
+  // 하이픈 복합어 중 일반 수식어(`real-world`, `fast-growing`)는 위 isGeneralEnglish가 먼저 거른다.
+  // `time-of-flight`처럼 영어 문장 속 기술 복합어도 많아 영문 문맥이라는 이유로 버리지 않는다.
   if (/^[A-Z][A-Z0-9]{1,11}$/.test(text) || /[._/-]/.test(text)
     || /[a-z][A-Z]/.test(text) || /[A-Za-z]\d/.test(text)) return true;
   // A plain single English word is useful in Korean prose, but English prose
   // must not turn into a glossary candidate for every word.
   return hasNonLatinSentenceContext(document, start, end);
+}
+
+// 대문자로 시작하는 여러 낱말 구절. 영어 문서에서는 사람 이름·기사 제목·메뉴(`Jeffrey Mathews`,
+// `Late Breaking News`, `Recent Comments`)가 전부 걸려 무시된 후보의 대다수를 차지했다(실측).
+// 한국어·중국어·일본어 문장 속 원어 병기이거나 바로 뒤에 `(ISP)`처럼 약어를 정의할 때만 받는다.
+function titlePhraseCandidate(document: string, text: string, start: number, end: number): Occurrence | null {
+  // `The Image Signal Processor (ISP)`처럼 문장 첫 낱말이 붙어 잡힌다. 앞의 일반 낱말을 떼고 본다.
+  const lead = leadingTitleWords(text);
+  const trimmed = text.slice(lead);
+  if (!/\s/.test(trimmed) || isGeneralTitlePhrase(trimmed)) return null;
+  const occurrence = { text: trimmed, start: start + lead, end };
+  if (/^\s*[（(]\s*[A-Z][A-Za-z0-9]{1,11}\s*[）)]/.test(document.slice(end, end + 20))) return occurrence;
+  return hasNonLatinSentenceContext(document, occurrence.start, end) ? occurrence : null;
 }
 
 // 중국어·일본어는 형태소 분석 없이 단어를 자를 수 없다. 한자를 임의로 잘라 후보를
@@ -502,28 +525,33 @@ function addUnregisteredFindings(
   collectHighlights: boolean,
 ): ValidationHighlight[] {
   const ignored = new Set(ignoredCandidates.map((candidate) => normalizeSurface(candidate).loose).filter(Boolean));
-  const patterns = [
-    { expression: /(?<![A-Za-z0-9_])([A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)+)(?![A-Za-z0-9_])/g, english: false },
-    { expression: /(?<![A-Za-z0-9_])([A-Za-z](?:\+\+|#)|\.NET)(?![A-Za-z0-9_])/g, english: false },
-    { expression: /(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9]*(?:[._/-][A-Za-z0-9]+)*)(?![A-Za-z0-9_])/g, english: true },
+  type Accept = (document: string, text: string, start: number, end: number) => Occurrence | null;
+  const when = (test: (document: string, text: string, start: number, end: number) => boolean): Accept =>
+    (document, text, start, end) => test(document, text, start, end) ? { text, start, end } : null;
+  const always = when(() => true);
+  const korean = when((_document, text) => !isGeneralKorean(text));
+  const patterns: Array<{ expression: RegExp; accept: Accept }> = [
+    { expression: /(?<![A-Za-z0-9_])([A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)+)(?![A-Za-z0-9_])/g, accept: titlePhraseCandidate },
+    { expression: /(?<![A-Za-z0-9_])([A-Za-z](?:\+\+|#)|\.NET)(?![A-Za-z0-9_])/g, accept: always },
+    { expression: /(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9]*(?:[._/-][A-Za-z0-9]+)*)(?![A-Za-z0-9_])/g, accept: when(isEnglishCandidate) },
     // A Korean word is only a candidate when the author explicitly defines it.
     // Absence from the glossary is not evidence that every noun needs registration.
-    { expression: /([가-힣]{2,20}?)(?:이란|란)(?=\s|[,:：])/g, english: false },
-    { expression: /[“"‘']([가-힣]{2,20}(?:\s+[가-힣]{2,20}){0,3})[”"’']\s*(?:이란|란)(?=\s|[,:：])/g, english: false },
-    ...CJK_CANDIDATE_PATTERNS.map((expression) => ({ expression, english: false })),
+    { expression: /([가-힣]{2,20}?)(?:이란|란)(?=\s|[,:：])/g, accept: korean },
+    { expression: /[“"‘']([가-힣]{2,20}(?:\s+[가-힣]{2,20}){0,3})[”"’']\s*(?:이란|란)(?=\s|[,:：])/g, accept: korean },
+    ...CJK_CANDIDATE_PATTERNS.map((expression) => ({ expression, accept: always })),
   ];
   const seen = new Set<string>();
   const highlights: ValidationHighlight[] = [];
   const matchedRanges = matched.map((item) => ({ start: item.start, end: item.end }));
 
-  const occurrences: Array<{ text: string; start: number; end: number }> = [];
-  for (const { expression, english } of patterns) {
+  const occurrences: Occurrence[] = [];
+  for (const { expression, accept } of patterns) {
     for (const result of document.matchAll(expression)) {
       const text = result[1]!;
       const start = (result.index ?? -1) + result[0].indexOf(text);
-      const end = start + text.length;
-      if (start < 0 || (english && !isEnglishCandidate(document, text, start, end))) continue;
-      occurrences.push({ text, start, end });
+      if (start < 0) continue;
+      const occurrence = accept(document, text, start, start + text.length);
+      if (occurrence) occurrences.push(occurrence);
     }
   }
   occurrences.sort((a, b) => a.start - b.start || b.end - a.end);

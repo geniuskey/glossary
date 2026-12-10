@@ -4,7 +4,8 @@ import { isResponse, requireAuth } from "@/lib/auth/require";
 import { loadLexiconSnapshot } from "@/lib/validation/lexicon";
 import { validateDocument } from "@glossary/engine";
 import { filterResult, wireFinding } from "@/lib/validation/response";
-import { recordUnregisteredCandidates } from "@/lib/validation/candidates";
+import { loadDismissedCandidateTexts } from "@/lib/validation/candidates";
+import { recordRefinedCandidates, refineTelemetry } from "@/lib/validation/refine";
 import { scheduleAfterResponse } from "@/lib/after-response";
 
 const ALLOWED_METHODS = ["POST"];
@@ -32,24 +33,23 @@ export const POST = withApiErrors(async (request: Request) => {
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "문서 검증 요청을 확인해 주세요.", 400, parsed.error.flatten());
 
-  const snapshot = await loadLexiconSnapshot();
+  const [snapshot, dismissed] = await Promise.all([loadLexiconSnapshot(), loadDismissedCandidateTexts()]);
   const rawResult = validateDocument(parsed.data.content, snapshot.compiled, {
     format: parsed.data.format,
     extractUnregistered: parsed.data.options.extractUnregistered,
-    ignoredCandidates: parsed.data.options.ignoredCandidates,
+    ignoredCandidates: [...parsed.data.options.ignoredCandidates, ...dismissed],
     includeHighlights: true,
     lexiconVersion: snapshot.version,
   });
   const result = filterResult(rawResult, parsed.data.options.minSeverity);
 
   if (parsed.data.options.collectCandidates) {
-    scheduleAfterResponse(() => recordUnregisteredCandidates({
+    scheduleAfterResponse(() => recordRefinedCandidates([{
       content: parsed.data.content,
       findings: rawResult.findings,
       highlights: rawResult.highlights,
       path: parsed.data.path,
-      lexiconVersion: snapshot.version,
-    }));
+    }], snapshot.version, { telemetry: refineTelemetry(auth) }));
   }
 
   return Response.json({

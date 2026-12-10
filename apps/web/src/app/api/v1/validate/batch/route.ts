@@ -4,7 +4,8 @@ import { isResponse, requireAuth } from "@/lib/auth/require";
 import { loadLexiconSnapshot } from "@/lib/validation/lexicon";
 import { validateDocument } from "@glossary/engine";
 import { filterResult, wireFinding } from "@/lib/validation/response";
-import { recordUnregisteredCandidates } from "@/lib/validation/candidates";
+import { loadDismissedCandidateTexts } from "@/lib/validation/candidates";
+import { recordRefinedCandidates, refineTelemetry, type DocumentCandidates } from "@/lib/validation/refine";
 import { scheduleAfterResponse } from "@/lib/after-response";
 
 const ALLOWED_METHODS = ["POST"];
@@ -39,23 +40,19 @@ export const POST = withApiErrors(async (request: Request) => {
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "문서 일괄 검증 요청을 확인해 주세요.", 400, parsed.error.flatten());
 
-  const snapshot = await loadLexiconSnapshot();
+  const [snapshot, dismissed] = await Promise.all([loadLexiconSnapshot(), loadDismissedCandidateTexts()]);
+  const ignoredCandidates = [...parsed.data.options.ignoredCandidates, ...dismissed];
+  // 문서마다 AI를 따로 부르면 100개 문서에 100번 호출한다. 후보를 모아 한 번에 정제한다.
+  const collected: DocumentCandidates[] = [];
   const results = parsed.data.documents.map((document) => {
     const rawResult = validateDocument(document.content, snapshot.compiled, {
       format: document.format,
       extractUnregistered: parsed.data.options.extractUnregistered,
-      ignoredCandidates: parsed.data.options.ignoredCandidates,
+      ignoredCandidates,
       lexiconVersion: snapshot.version,
     });
     const result = filterResult(rawResult, parsed.data.options.minSeverity);
-    if (parsed.data.options.collectCandidates) {
-      scheduleAfterResponse(() => recordUnregisteredCandidates({
-        content: document.content,
-        findings: rawResult.findings,
-        path: document.path,
-        lexiconVersion: snapshot.version,
-      }));
-    }
+    if (parsed.data.options.collectCandidates) collected.push({ content: document.content, findings: rawResult.findings, path: document.path });
     return {
       path: document.path ?? null,
       stats: result.stats,
@@ -63,5 +60,6 @@ export const POST = withApiErrors(async (request: Request) => {
     };
   });
 
+  if (collected.length) scheduleAfterResponse(() => recordRefinedCandidates(collected, snapshot.version, { telemetry: refineTelemetry(auth) }));
   return Response.json({ lexiconVersion: snapshot.version, results });
 });

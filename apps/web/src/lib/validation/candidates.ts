@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { createTerm } from "@/lib/terms/create";
 import type { TermInput } from "@/lib/terms/schema";
 import type { ValidationFinding, ValidationHighlight } from "@glossary/engine";
+import { candidateContext } from "./refine-values";
 
 export type CandidateStatus = UnregisteredCandidateStatus;
 
@@ -46,11 +47,18 @@ export function toCandidateWire(candidate: typeof unregisteredCandidates.$inferS
   };
 }
 
-function candidateContext(content: string, start: number, end: number): string {
-  const left = content.slice(Math.max(0, start - 90), start).replace(/\s+/g, " ");
-  const matched = content.slice(start, end).replace(/\s+/g, " ");
-  const right = content.slice(end, Math.min(content.length, end + 90)).replace(/\s+/g, " ");
-  return `${left}${matched}${right}`.trim();
+/**
+ * 사람이 후보 관리에서 "무시"한 표기. 점검이 이것을 다시 후보로 보여 주면 무시가 아무 효과도
+ * 없는 것처럼 보인다 — 무시 목록이 곧 이 조직의 일반어 사전이다.
+ */
+export async function loadDismissedCandidateTexts(limit = 5_000): Promise<string[]> {
+  const rows = await getDb()
+    .select({ text: unregisteredCandidates.text })
+    .from(unregisteredCandidates)
+    .where(eq(unregisteredCandidates.status, "dismissed"))
+    .orderBy(desc(unregisteredCandidates.occurrenceCount))
+    .limit(limit);
+  return rows.map((row) => row.text);
 }
 
 export async function listCandidates(options: CandidateListOptions = {}): Promise<CandidateListResult> {
@@ -85,6 +93,8 @@ export async function recordUnregisteredCandidates(input: {
   highlights?: readonly ValidationHighlight[];
   path?: string | null;
   lexiconVersion?: string;
+  /** 정규화 키로 누적 여부를 정한다. AI 정제가 일반어로 본 후보를 뺄 때 쓴다. */
+  keep?: (normLoose: string) => boolean;
 }): Promise<void> {
   const grouped = new Map<string, {
     text: string;
@@ -126,6 +136,7 @@ export async function recordUnregisteredCandidates(input: {
     for (const item of grouped.values()) item.count = Math.max(1, item.count);
   }
 
+  if (input.keep) for (const key of [...grouped.keys()]) if (!input.keep(key)) grouped.delete(key);
   if (grouped.size === 0) return;
   const db = getDb();
   const now = new Date();

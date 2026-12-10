@@ -2299,8 +2299,8 @@ export const openApiSpec = {
               properties: {
                 minSeverity: { type: "string", enum: ["error", "warning", "info"], default: "info" },
                 extractUnregistered: { type: "boolean", default: true, description: "한국어 문장 속 영문 표기, 특징적인 영문 명칭, 명시적으로 정의된 한글 표현에서 미등록 후보 추출" },
-                collectCandidates: { type: "boolean", default: false, description: "미등록 후보를 검토 목록에 누적" },
-                ignoredCandidates: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 1000 },
+                collectCandidates: { type: "boolean", default: false, description: "미등록 후보를 검토 목록에 누적. AI 연결이 켜져 있으면 응답 뒤에 AI가 일반어를 걸러 낸 후보만 누적" },
+                ignoredCandidates: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 1000, description: "후보에서 뺄 표기. 후보 관리에서 무시한 표기는 넣지 않아도 항상 빠진다" },
               },
             },
           },
@@ -2311,6 +2311,41 @@ export const openApiSpec = {
             findings: { type: "array", items: { $ref: "#/components/schemas/ValidationFinding" } },
             highlights: { type: "array", items: { $ref: "#/components/schemas/ValidationHighlight" }, description: "본문의 등록·미등록 표기 위치. 최대 5,000개." },
             highlightsTruncated: { type: "boolean", description: "강조 표기가 5,000개를 초과해 일부 생략되었는지 여부" },
+          } }),
+          "400": errorResponse("validation_failed"), "401": errorResponse("unauthorized"), "403": errorResponse("forbidden"),
+        },
+      },
+    },
+    "/validate/refine": {
+      post: {
+        summary: "미등록 후보를 AI로 정제",
+        description: "본문을 규칙으로 다시 검사해 미등록 후보를 뽑고(1차), AI가 반도체 전문 용어와 일반어를 가른다(2차). AI 연결이 꺼져 있거나 응답이 없으면 실패하지 않고 mode=rules로 규칙 결과를 그대로 돌려준다. 사용자·키별로 10분에 40회까지 AI를 부르고, 넘으면 mode=rules다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", required: ["content"], additionalProperties: false,
+          properties: {
+            content: { type: "string", maxLength: 1000000 },
+            format: { type: "string", enum: ["markdown", "plain"], default: "markdown" },
+            path: { type: "string", maxLength: 500 },
+            options: {
+              type: "object", additionalProperties: false,
+              properties: {
+                collectCandidates: { type: "boolean", default: false, description: "AI가 일반어로 판정한 후보를 뺀 나머지를 검토 목록에 누적" },
+                ignoredCandidates: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 1000 },
+              },
+            },
+          },
+        } } } },
+        responses: {
+          "200": json("후보 정제 결과", { type: "object", properties: {
+            lexiconVersion: { type: "string" },
+            mode: { type: "string", enum: ["ai", "rules"], description: "ai: AI가 후보를 판정함, rules: 규칙 결과만 사용함" },
+            notice: { type: ["string", "null"], description: "규칙 결과로 돌아간 이유나 일부만 판정한 사정" },
+            stats: { type: "object", properties: { candidates: { type: "integer" }, kept: { type: "integer" }, dropped: { type: "integer" } } },
+            items: { type: "array", items: { type: "object", properties: {
+              text: { type: "string" }, surfaces: { type: "array", items: { type: "string" }, description: "본문에 나온 표기 변형" },
+              count: { type: "integer" }, keep: { type: "boolean" }, reason: { type: ["string", "null"], description: "AI 판정 이유. 판정하지 않았으면 null" },
+            } } },
           } }),
           "400": errorResponse("validation_failed"), "401": errorResponse("unauthorized"), "403": errorResponse("forbidden"),
         },
@@ -2331,8 +2366,8 @@ export const openApiSpec = {
               properties: {
                 minSeverity: { type: "string", enum: ["error", "warning", "info"], default: "info" },
                 extractUnregistered: { type: "boolean", default: true, description: "한국어 문장 속 영문 표기, 특징적인 영문 명칭, 명시적으로 정의된 한글 표현에서 미등록 후보 추출" },
-                collectCandidates: { type: "boolean", default: false, description: "미등록 후보를 검토 목록에 누적" },
-                ignoredCandidates: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 1000 },
+                collectCandidates: { type: "boolean", default: false, description: "미등록 후보를 검토 목록에 누적. AI 연결이 켜져 있으면 응답 뒤에 AI가 일반어를 걸러 낸 후보만 누적" },
+                ignoredCandidates: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 1000, description: "후보에서 뺄 표기. 후보 관리에서 무시한 표기는 넣지 않아도 항상 빠진다" },
               },
             },
           },
@@ -2361,6 +2396,25 @@ export const openApiSpec = {
             total: { type: "integer" }, page: { type: "integer" }, pageSize: { type: "integer" },
           } }),
           "400": errorResponse("validation_failed"), "401": errorResponse("unauthorized"),
+        },
+      },
+    },
+    "/candidates/review": {
+      post: {
+        summary: "열린 후보 중 일반어 찾기",
+        description: "열린 미등록 후보를 지금의 규칙으로 다시 거르고, 남은 후보는 AI가 반도체 전문 용어인지 판정한다. 무시할 후보를 제안만 하고 상태는 바꾸지 않는다. 무시는 /candidates/{id}/dismiss로 한다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        responses: {
+          "200": json("일반어 정리 제안", { type: "object", properties: {
+            mode: { type: "string", enum: ["ai", "rules"] },
+            notice: { type: ["string", "null"] },
+            reviewed: { type: "integer", description: "검토한 열린 후보 수(최대 500)" },
+            proposals: { type: "array", items: { type: "object", properties: {
+              id: { type: "string", format: "uuid" }, text: { type: "string" }, occurrenceCount: { type: "integer" },
+              reason: { type: "string" }, by: { type: "string", enum: ["rules", "ai"] },
+            } } },
+          } }),
+          "401": errorResponse("unauthorized"), "403": errorResponse("forbidden"),
         },
       },
     },
