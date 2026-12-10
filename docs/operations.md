@@ -284,6 +284,31 @@ cron 예시 (매일 새벽 3시):
 > 만들고 비우므로, 명령이 실패하면 0바이트 파일이 그대로 남는다. `set -o pipefail`은
 > 리다이렉션에 적용되지 않아 이걸 막지 못한다(R127).
 
+### 컨테이너 밖 Postgres (Homebrew 등)
+
+Postgres를 Docker 없이 직접 운영하면 Compose 모드는 컨테이너를 찾지 못해 실패한다.
+`BACKUP_DATABASE_URL`을 주면 호스트의 `pg_dump`/`pg_restore`로 같은 검증 절차를 밟는다.
+호스트 `pg_dump`는 서버와 같거나 높은 메이저 버전이어야 한다.
+
+```bash
+BACKUP_DATABASE_URL='postgres://glossary:...@localhost:5434/glossary' \
+  BACKUP_DIR="$HOME/Backups/glossary" bash scripts/backup.sh
+```
+
+macOS에서는 launchd 작업으로 등록한다. 루트 `.env`의 `DATABASE_URL`을 읽어 매일 03:45에
+`~/Backups/glossary`로 백업하고, 30일이 지난 파일은 지우며, 실패하면 macOS 알림을 띄운다.
+
+```bash
+bash scripts/macos/install-backup.sh                      # 등록(다시 실행하면 갱신)
+launchctl kickstart gui/$(id -u)/com.geniuskey.glossary.backup   # 지금 한 번 실행
+tail ~/Library/Logs/glossary/backup.log
+```
+
+백업이 서버와 같은 디스크에 있으면 잘못된 마이그레이션이나 실수로 지운 데이터는
+되살릴 수 있지만 디스크 고장은 막지 못한다. `~/Backups/glossary`를 다른 장치로도 복사한다.
+`scripts/restore.sh --rehearse`는 Compose 전용이므로 호스트 모드의 복구 리허설은
+`createdb` 후 `pg_restore --dbname`으로 별도 DB에 직접 한다.
+
 ## 복구
 
 **복구 절차는 운영에 들어가기 전에 반드시 한 번 실행해서 확인해라. 검증하지 않은
