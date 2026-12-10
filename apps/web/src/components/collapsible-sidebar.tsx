@@ -51,8 +51,8 @@ export function CollapsibleSidebar({
         collapsed ? "lg:w-[4.5rem]" : "lg:w-60",
       )}
     >
-      <div className="flex h-full min-w-0 items-center gap-2 px-3 lg:flex-col lg:items-stretch lg:gap-0 lg:px-0 lg:py-5">
-        <div className="sidebar-header flex shrink-0 items-center lg:w-full lg:px-2 lg:pb-5">
+      <div className="flex h-full min-w-0 items-center gap-2 px-3 lg:flex-col lg:items-stretch lg:gap-0 lg:px-0 lg:py-4">
+        <div className="sidebar-header flex shrink-0 items-center lg:w-full lg:px-3 lg:pb-3">
           {brand}
           <button
             type="button"
@@ -71,7 +71,7 @@ export function CollapsibleSidebar({
           href="/about"
           aria-label={`Glossary 앱 버전 ${APP_VERSION_LABEL}`}
           title={`Glossary ${APP_VERSION_LABEL}`}
-          className="mt-auto hidden shrink-0 items-center justify-center gap-2 border-t border-line px-3 pt-4 text-[10px] text-ink-3 transition hover:text-ink lg:flex"
+          className="mt-auto hidden shrink-0 items-center gap-2 px-5 pt-3 text-[11px] text-ink-3 transition hover:text-ink lg:flex"
         >
           <span className="sidebar-expanded-only hidden lg:inline">Glossary</span>
           <span className="font-mono tabular-nums">{APP_VERSION_LABEL}</span>

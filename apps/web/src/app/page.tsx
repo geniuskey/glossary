@@ -220,7 +220,7 @@ function HomeLeaderboard({ leaderboard, viewerId, canEdit }: { leaderboard: Lead
 
 function TaskLink({ href, icon, title, body, meta }: { href: string; icon: ReactNode; title: string; body: string; meta?: string }) {
   return (
-    <Link href={href} className="card group flex flex-col p-5 transition-colors hover:border-brand/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
+    <Link href={href} className="card card-interactive group flex flex-col p-5">
       <span className="grid h-9 w-9 place-items-center rounded-lg bg-brand-soft text-brand">{icon}</span>
       <h3 className="mt-4 flex items-center justify-between gap-2 font-semibold text-ink">{title}<span className="text-ink-3 transition-colors group-hover:text-brand"><IconArrow /></span></h3>
       <p className="mt-1.5 text-sm leading-6 text-ink-2">{body}</p>

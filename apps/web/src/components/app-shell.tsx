@@ -99,17 +99,17 @@ export async function AppShell({
           <Link href="/" title="Glossary 홈" className="sidebar-brand flex items-center gap-2.5 lg:min-w-0 lg:flex-1 lg:px-2" aria-label="Glossary 홈">
             <BrandMark />
             <span className="sidebar-expanded-only hidden min-w-0 flex-col leading-none lg:flex">
-              <span className="text-[15px] font-semibold tracking-tight text-ink">Glossary</span>
-              <span className="mt-0.5 text-[10px] text-ink-3">
+              <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Glossary</span>
+              <span className="mt-1 text-[11px] text-ink-3">
                 용어집
               </span>
             </span>
           </Link>
         )}
         navigation={(
-          <nav id="primary-navigation" aria-label="주 메뉴" className="nav-scroll-fade flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-8 lg:min-h-0 lg:pr-0 lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-y-auto lg:px-2">
+          <nav id="primary-navigation" aria-label="주 메뉴" className="nav-scroll-fade flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-8 lg:min-h-0 lg:flex-col lg:items-stretch lg:gap-px lg:overflow-y-auto lg:pl-3 lg:pr-3 lg:py-1">
             {navigation.map((group) => <Fragment key={group.label}>
-              <p className="sidebar-expanded-only hidden px-2.5 pb-2 pt-5 text-[11px] font-medium text-ink-3 lg:block">{group.label}</p>
+              <p className="sidebar-expanded-only hidden px-2.5 pb-1.5 pt-5 text-[11px] font-semibold tracking-wide text-ink-3 first:pt-1 lg:block">{group.label}</p>
               {group.items.map((item) => {
               const active = item.key === current;
               return (
@@ -121,9 +121,9 @@ export async function AppShell({
                   title={`${item.label} · ${item.hint}`}
                   className={cx(
                     "sidebar-nav-link group flex h-11 min-w-14 shrink-0 flex-col gap-0.5 items-center justify-center rounded-lg px-2 text-sm transition-colors",
-                    "lg:h-auto lg:w-auto lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:py-2",
+                    "lg:h-auto lg:w-auto lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:py-[7px] lg:text-[13.5px]",
                     active
-                      ? "bg-brand-soft font-medium text-brand"
+                      ? "bg-brand-soft font-semibold text-ink"
                       : "text-ink-2 hover:bg-panel-2 hover:text-ink",
                   )}
                 >
@@ -149,7 +149,7 @@ export async function AppShell({
             들어가므로, 앱 전역 상단 바 자체가 작업 영역보다 위에 있어야 한다.
             좁은 화면에서는 고정하지 않는다 — 메뉴 바(56px) 아래에 이 바까지 붙으면
             세로 844px 화면의 13%가 늘 가려졌다. 검색은 위로 스크롤하면 다시 닿는다. */}
-        <header className="relative z-[70] shrink-0 border-b border-line bg-panel/90 px-4 py-2 backdrop-blur lg:sticky lg:top-0 lg:px-6">
+        <header className="relative z-[70] shrink-0 border-b border-line bg-paper/85 px-4 py-2 backdrop-blur-md lg:sticky lg:top-0 lg:px-6">
           {/* 우측 액션은 실제 콘텐츠 폭을 먼저 확보하고, 검색창은 남은 폭 안에서
               42rem까지 유동적으로 늘고 줄어든다. 타이틀 열에는 한글 약 4자 폭을
               남겨 좁은 데스크톱에서도 제목이 여러 줄로 뭉개지지 않게 한다. */}
@@ -199,8 +199,8 @@ export async function AppShell({
  * 홈·인증 화면·앱 셸이 한 컴포넌트를 공유해 브랜드가 언제나 같게 보인다. */
 export function BrandMark({ size = 30 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0 drop-shadow-sm">
-      <rect width="32" height="32" rx="6.5" className="fill-brand" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
+      <rect width="32" height="32" rx="8" className="fill-brand" />
       <path d="M21.5 10.8a7.2 7.2 0 1 0 .25 9.8" fill="none" className="stroke-brand-on" strokeWidth="3.6" strokeLinecap="round" />
       <path d="M16.7 17.2h6v5.3" fill="none" className="stroke-brand-on" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx="27" cy="5" r="3.85" className="fill-panel" />

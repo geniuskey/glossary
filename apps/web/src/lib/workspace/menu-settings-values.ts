@@ -71,10 +71,10 @@ export const DEFAULT_WORKSPACE_MENU_SETTINGS: ResolvedWorkspaceMenuSettings = {
 
 /** 관리자 화면의 미리보기 색. 실제 값은 globals.css의 data-brand 블록이 소유한다. */
 export const WORKSPACE_BRAND_OPTIONS: ReadonlyArray<{ key: WorkspaceBrandPreset; label: string; description: string; swatches: { surface: string; logo: string; brand: string; accent: string }; lightSurface?: boolean }> = [
-  { key: "indigo", label: "인디고 + 코랄", description: "밝은 인디고와 코랄. 사이드바를 밝은 면으로 둡니다. 기본값입니다.", swatches: { surface: "#FFFFFF", logo: "#4338CA", brand: "#4338CA", accent: "#BA462A" }, lightSurface: true },
-  { key: "navy", label: "잉크 네이비", description: "사내 도구다운 신뢰감. 사이드바를 남색 면으로 칠합니다.", swatches: { surface: "#18284A", logo: "#3A62A4", brand: "#1E3A64", accent: "#B23E24" } },
-  { key: "ink", label: "먹 + 인주", description: "사전다운 흑백 위에 인주 한 색만 둡니다.", swatches: { surface: "#1B1E23", logo: "#B23E24", brand: "#1F2328", accent: "#B23E24" } },
-  { key: "teal", label: "딥 틸 + 호박", description: "도서관 느낌의 청록. 경고색은 주황으로 옮깁니다.", swatches: { surface: "#0D3238", logo: "#1E7076", brand: "#0F4C52", accent: "#965A0A" } },
+  { key: "indigo", label: "인디고", description: "인디고 기운이 도는 밝은 면 위에 인디고 한 색으로 강조합니다. 기본값입니다.", swatches: { surface: "#EEF0FC", logo: "#4F46E5", brand: "#4F46E5", accent: "#BA462A" }, lightSurface: true },
+  { key: "navy", label: "네이비", description: "사내 도구다운 신뢰감. 사이드바만 짙은 남색 면으로 칠합니다.", swatches: { surface: "#0F172A", logo: "#2563EB", brand: "#1D4ED8", accent: "#B23E24" } },
+  { key: "ink", label: "그래파이트", description: "색을 덜어낸 흑백. 먹색 버튼과 인주색 한 점만 남깁니다.", swatches: { surface: "#F1F3F6", logo: "#181B21", brand: "#181B21", accent: "#B23E24" }, lightSurface: true },
+  { key: "teal", label: "틸", description: "청록 기운이 도는 밝은 면. 경고색은 주황으로 옮깁니다.", swatches: { surface: "#EEF4F4", logo: "#0F6C73", brand: "#0F6C73", accent: "#965A0A" }, lightSurface: true },
 ];
 
 // DB의 workspaceBrandPresets와 같은 목록인지는 tests/ui-contrast.test.ts가 잠근다.

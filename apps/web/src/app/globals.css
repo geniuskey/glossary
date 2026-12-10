@@ -12,17 +12,17 @@
    그래서 다크 값은 두 번 쓴다: 시스템 다크(명시 light가 아닐 때)와 명시 dark.
 --------------------------------------------------------------------------- */
 :root {
-  --paper: 247 245 240;
+  --paper: 247 248 250;
   --panel: 255 255 255;
-  --panel-2: 242 239 233;
-  --line: 229 225 216;
-  --line-strong: 210 204 192;
-  --ink: 22 27 38;
-  --ink-2: 76 83 97;
-  --ink-3: 96 103 117;
-  --brand: 67 56 202;
-  --brand-2: 88 76 222;
-  --brand-soft: 238 236 253;
+  --panel-2: 241 243 246;
+  --line: 228 231 236;
+  --line-strong: 206 211 220;
+  --ink: 17 21 31;
+  --ink-2: 66 74 89;
+  --ink-3: 96 104 119;
+  --brand: 79 70 229;
+  --brand-2: 67 56 202;
+  --brand-soft: 238 240 255;
   --brand-on: 255 255 255;
   --accent: 186 70 42;
   --accent-soft: 255 237 230;
@@ -34,18 +34,18 @@
   --warn-soft: 252 242 219;
   --danger: 190 40 40;
   --danger-soft: 253 232 232;
-  --grid-line: 226 221 211;
-  --selection: 67 56 202;
-  --sidebar: 255 255 255;
-  --sidebar-hover: 242 239 233;
-  --sidebar-active: 238 236 253;
-  --sidebar-line: 229 225 216;
-  --sidebar-ink: 22 27 38;
-  --sidebar-ink-2: 76 83 97;
-  --sidebar-ink-3: 96 103 117;
-  --sidebar-brand: 67 56 202;
+  --grid-line: 231 234 239;
+  --selection: 79 70 229;
+  --sidebar: 238 240 252;
+  --sidebar-hover: 225 228 247;
+  --sidebar-active: 255 255 255;
+  --sidebar-line: 220 223 243;
+  --sidebar-ink: 17 21 31;
+  --sidebar-ink-2: 66 74 89;
+  --sidebar-ink-3: 96 104 119;
+  --sidebar-brand: 79 70 229;
   --sidebar-accent: 186 70 42;
-  --sidebar-logo: 67 56 202;
+  --sidebar-logo: 79 70 229;
   --graph-category-fill-s: 42%;
   --graph-category-fill-l: 93%;
   --graph-category-stroke-s: 42%;
@@ -61,24 +61,25 @@
   --graph-topic-fill: 180 111 8;
   --graph-topic-stroke: 90 54 4;
   --graph-topic-text: 255 255 255;
+  --shadow-ink: 16 24 40;
   --sidebar-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --paper: 16 19 26;
-    --panel: 23 27 36;
-    --panel-2: 30 35 46;
-    --line: 43 49 62;
-    --line-strong: 60 68 84;
-    --ink: 234 231 224;
-    --ink-2: 168 174 186;
-    --ink-3: 150 157 171;
-    --brand: 141 133 246;
-    --brand-2: 165 158 250;
-    --brand-soft: 39 38 66;
-    --brand-on: 17 17 26;
+    --paper: 13 15 20;
+    --panel: 21 24 31;
+    --panel-2: 29 33 42;
+    --line: 39 44 55;
+    --line-strong: 58 64 78;
+    --ink: 236 238 242;
+    --ink-2: 170 177 190;
+    --ink-3: 146 154 169;
+    --brand: 148 142 250;
+    --brand-2: 172 167 252;
+    --brand-soft: 37 37 68;
+    --brand-on: 14 14 26;
     --accent: 250 143 108;
     --accent-soft: 59 37 34;
     --info: 110 157 255;
@@ -89,16 +90,16 @@
     --warn-soft: 52 42 22;
     --danger: 246 118 118;
     --danger-soft: 56 30 32;
-    --grid-line: 40 46 58;
-    --selection: 141 133 246;
-    --sidebar: 23 27 36;
-    --sidebar-hover: 30 35 46;
-    --sidebar-active: 39 38 66;
-    --sidebar-line: 43 49 62;
-    --sidebar-ink: 234 231 224;
-    --sidebar-ink-2: 168 174 186;
-    --sidebar-ink-3: 150 157 171;
-    --sidebar-brand: 165 158 250;
+    --grid-line: 36 41 52;
+    --selection: 148 142 250;
+    --sidebar: 11 11 22;
+    --sidebar-hover: 25 25 43;
+    --sidebar-active: 36 36 62;
+    --sidebar-line: 31 31 52;
+    --sidebar-ink: 236 238 242;
+    --sidebar-ink-2: 170 177 190;
+    --sidebar-ink-3: 146 154 169;
+    --sidebar-brand: 172 167 252;
     --sidebar-accent: 250 143 108;
     --sidebar-logo: 99 87 226;
     --graph-category-fill-s: 28%;
@@ -116,23 +117,24 @@
     --graph-topic-fill: 226 168 62;
     --graph-topic-stroke: 114 78 12;
     --graph-topic-text: 27 24 17;
+    --shadow-ink: 0 0 0;
     --sidebar-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --paper: 16 19 26;
-  --panel: 23 27 36;
-  --panel-2: 30 35 46;
-  --line: 43 49 62;
-  --line-strong: 60 68 84;
-  --ink: 234 231 224;
-  --ink-2: 168 174 186;
-  --ink-3: 150 157 171;
-  --brand: 141 133 246;
-  --brand-2: 165 158 250;
-  --brand-soft: 39 38 66;
-  --brand-on: 17 17 26;
+  --paper: 13 15 20;
+  --panel: 21 24 31;
+  --panel-2: 29 33 42;
+  --line: 39 44 55;
+  --line-strong: 58 64 78;
+  --ink: 236 238 242;
+  --ink-2: 170 177 190;
+  --ink-3: 146 154 169;
+  --brand: 148 142 250;
+  --brand-2: 172 167 252;
+  --brand-soft: 37 37 68;
+  --brand-on: 14 14 26;
   --accent: 250 143 108;
   --accent-soft: 59 37 34;
   --info: 110 157 255;
@@ -143,16 +145,16 @@
   --warn-soft: 52 42 22;
   --danger: 246 118 118;
   --danger-soft: 56 30 32;
-  --grid-line: 40 46 58;
-  --selection: 141 133 246;
-  --sidebar: 23 27 36;
-  --sidebar-hover: 30 35 46;
-  --sidebar-active: 39 38 66;
-  --sidebar-line: 43 49 62;
-  --sidebar-ink: 234 231 224;
-  --sidebar-ink-2: 168 174 186;
-  --sidebar-ink-3: 150 157 171;
-  --sidebar-brand: 165 158 250;
+  --grid-line: 36 41 52;
+  --selection: 148 142 250;
+  --sidebar: 11 11 22;
+  --sidebar-hover: 25 25 43;
+  --sidebar-active: 36 36 62;
+  --sidebar-line: 31 31 52;
+  --sidebar-ink: 236 238 242;
+  --sidebar-ink-2: 170 177 190;
+  --sidebar-ink-3: 146 154 169;
+  --sidebar-brand: 172 167 252;
   --sidebar-accent: 250 143 108;
   --sidebar-logo: 99 87 226;
   --graph-category-fill-s: 28%;
@@ -170,6 +172,7 @@
   --graph-topic-fill: 226 168 62;
   --graph-topic-stroke: 114 78 12;
   --graph-topic-text: 27 24 17;
+  --shadow-ink: 0 0 0;
   --sidebar-scheme: dark;
 }
 
@@ -180,202 +183,187 @@
 
    다크 블록은 [data-brand]와 테마 선택자를 함께 써서 특이도를 한 단계 올린다.
    프리셋 라이트 블록과 기본 다크 블록은 특이도가 같아 뒤에 온 쪽이 이기므로,
-   이렇게 하지 않으면 다크 모드에서 프리셋의 라이트 값이 새어 나온다.
+   이렇게 하지 않으면 다크 모드에서 프리셋의 라이트 값이 새어 나온다. 같은 이유로
+   다크 블록은 라이트 블록이 건드린 토큰을 빠짐없이 다시 정해야 한다.
 --------------------------------------------------------------------------- */
-/* 네이비는 사이드바를 남색 면으로 칠한다. */
+/* 네이비만 사이드바를 어두운 면으로 칠한다. 나머지 프리셋은 밝은 면을 공유한다. */
 :root[data-brand="navy"] {
-  --brand: 30 58 100;
-  --brand-2: 45 79 131;
-  --brand-soft: 231 236 244;
+  --brand: 29 78 216;
+  --brand-2: 30 64 175;
+  --brand-soft: 232 240 254;
   --brand-on: 255 255 255;
   --accent: 178 62 36;
   --accent-soft: 251 233 226;
-  --selection: 45 79 131;
-  --sidebar: 24 40 68;
-  --sidebar-hover: 36 55 88;
-  --sidebar-active: 48 72 112;
-  --sidebar-line: 44 63 97;
-  --sidebar-ink: 238 241 247;
-  --sidebar-ink-2: 178 190 210;
-  --sidebar-ink-3: 150 165 190;
+  --selection: 37 99 235;
+  --sidebar: 15 23 42;
+  --sidebar-hover: 27 37 59;
+  --sidebar-active: 38 52 82;
+  --sidebar-line: 30 41 64;
+  --sidebar-ink: 236 240 247;
+  --sidebar-ink-2: 176 187 206;
+  --sidebar-ink-3: 142 155 178;
   --sidebar-brand: 255 255 255;
   --sidebar-accent: 240 128 94;
-  --sidebar-logo: 58 98 164;
+  --sidebar-logo: 37 99 235;
   --sidebar-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-brand="navy"]:not([data-theme="light"]) {
-    --brand: 143 176 226;
-    --brand-2: 170 197 238;
-    --brand-soft: 31 43 66;
-    --brand-on: 12 18 30;
+    --brand: 122 162 247;
+    --brand-2: 157 187 250;
+    --brand-soft: 26 38 66;
+    --brand-on: 10 16 30;
     --accent: 240 132 100;
     --accent-soft: 58 34 28;
-    --selection: 143 176 226;
-    --sidebar: 11 14 20;
-    --sidebar-hover: 26 32 44;
-    --sidebar-active: 36 46 68;
-    --sidebar-line: 32 38 50;
-    --sidebar-ink: 234 231 224;
+    --selection: 122 162 247;
+    --sidebar: 8 11 18;
+    --sidebar-hover: 22 28 40;
+    --sidebar-active: 30 40 62;
+    --sidebar-line: 26 32 46;
+    --sidebar-ink: 236 238 242;
     --sidebar-ink-2: 168 176 190;
     --sidebar-ink-3: 140 150 168;
-    --sidebar-brand: 234 231 224;
+    --sidebar-brand: 236 238 242;
     --sidebar-accent: 240 132 100;
-    --sidebar-logo: 52 88 146;
+    --sidebar-logo: 37 99 235;
     --sidebar-scheme: dark;
   }
 }
 
 :root[data-brand="navy"][data-theme="dark"] {
-  --brand: 143 176 226;
-  --brand-2: 170 197 238;
-  --brand-soft: 31 43 66;
-  --brand-on: 12 18 30;
+  --brand: 122 162 247;
+  --brand-2: 157 187 250;
+  --brand-soft: 26 38 66;
+  --brand-on: 10 16 30;
   --accent: 240 132 100;
   --accent-soft: 58 34 28;
-  --selection: 143 176 226;
-  --sidebar: 11 14 20;
-  --sidebar-hover: 26 32 44;
-  --sidebar-active: 36 46 68;
-  --sidebar-line: 32 38 50;
-  --sidebar-ink: 234 231 224;
+  --selection: 122 162 247;
+  --sidebar: 8 11 18;
+  --sidebar-hover: 22 28 40;
+  --sidebar-active: 30 40 62;
+  --sidebar-line: 26 32 46;
+  --sidebar-ink: 236 238 242;
   --sidebar-ink-2: 168 176 190;
   --sidebar-ink-3: 140 150 168;
-  --sidebar-brand: 234 231 224;
+  --sidebar-brand: 236 238 242;
   --sidebar-accent: 240 132 100;
-  --sidebar-logo: 52 88 146;
+  --sidebar-logo: 37 99 235;
   --sidebar-scheme: dark;
 }
 
+/* 그래파이트는 색을 빼고 먹색 하나로만 강조한다. 기본 사이드바 면에는 인디고 기운이 있어 회색 면을 따로 정한다. */
 :root[data-brand="ink"] {
-  --brand: 31 35 40;
-  --brand-2: 58 63 72;
-  --brand-soft: 236 235 232;
+  --brand: 24 27 33;
+  --brand-2: 52 57 66;
+  --brand-soft: 234 236 240;
   --brand-on: 255 255 255;
   --accent: 178 62 36;
   --accent-soft: 251 233 226;
-  --selection: 58 63 72;
-  --sidebar: 27 30 35;
-  --sidebar-hover: 40 44 51;
-  --sidebar-active: 54 59 68;
-  --sidebar-line: 46 50 58;
-  --sidebar-ink: 240 239 236;
-  --sidebar-ink-2: 182 185 191;
-  --sidebar-ink-3: 150 155 163;
-  --sidebar-brand: 255 255 255;
-  --sidebar-accent: 240 128 94;
-  --sidebar-logo: 178 62 36;
+  --selection: 52 57 66;
+  --sidebar: 241 243 246;
+  --sidebar-hover: 230 233 239;
+  --sidebar-active: 255 255 255;
+  --sidebar-line: 226 229 235;
+  --sidebar-brand: 24 27 33;
+  --sidebar-accent: 178 62 36;
+  --sidebar-logo: 24 27 33;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-brand="ink"]:not([data-theme="light"]) {
-    --brand: 226 224 218;
-    --brand-2: 244 242 238;
-    --brand-soft: 44 46 52;
-    --brand-on: 17 19 24;
+    --brand: 232 234 238;
+    --brand-2: 248 249 250;
+    --brand-soft: 44 47 56;
+    --brand-on: 14 16 21;
     --accent: 240 132 100;
     --accent-soft: 58 34 28;
-    --selection: 200 198 192;
-    --sidebar: 10 11 14;
-    --sidebar-hover: 24 26 31;
-    --sidebar-active: 38 41 48;
-    --sidebar-line: 30 32 38;
-    --sidebar-ink: 234 231 224;
-    --sidebar-ink-2: 168 172 180;
-    --sidebar-ink-3: 140 146 156;
-    --sidebar-brand: 234 231 224;
+    --selection: 190 194 202;
+    --sidebar: 9 11 15;
+    --sidebar-hover: 23 26 34;
+    --sidebar-active: 31 35 46;
+    --sidebar-line: 30 34 44;
+    --sidebar-brand: 236 238 242;
     --sidebar-accent: 240 132 100;
-    --sidebar-logo: 178 62 36;
+    --sidebar-logo: 58 63 76;
   }
 }
 
 :root[data-brand="ink"][data-theme="dark"] {
-  --brand: 226 224 218;
-  --brand-2: 244 242 238;
-  --brand-soft: 44 46 52;
-  --brand-on: 17 19 24;
+  --brand: 232 234 238;
+  --brand-2: 248 249 250;
+  --brand-soft: 44 47 56;
+  --brand-on: 14 16 21;
   --accent: 240 132 100;
   --accent-soft: 58 34 28;
-  --selection: 200 198 192;
-  --sidebar: 10 11 14;
-  --sidebar-hover: 24 26 31;
-  --sidebar-active: 38 41 48;
-  --sidebar-line: 30 32 38;
-  --sidebar-ink: 234 231 224;
-  --sidebar-ink-2: 168 172 180;
-  --sidebar-ink-3: 140 146 156;
-  --sidebar-brand: 234 231 224;
+  --selection: 190 194 202;
+  --sidebar: 9 11 15;
+  --sidebar-hover: 23 26 34;
+  --sidebar-active: 31 35 46;
+  --sidebar-line: 30 34 44;
+  --sidebar-brand: 236 238 242;
   --sidebar-accent: 240 132 100;
-  --sidebar-logo: 178 62 36;
+  --sidebar-logo: 58 63 76;
 }
 
+/* 틸은 사이드바 면에도 청록 기운을 살짝 싣는다. 호박색 액센트가 경고색과 겹쳐 경고는 주황으로 옮긴다. */
 :root[data-brand="teal"] {
-  --brand: 15 76 82;
-  --brand-2: 24 100 106;
-  --brand-soft: 226 240 239;
+  --brand: 15 108 115;
+  --brand-2: 17 88 94;
+  --brand-soft: 227 243 243;
   --brand-on: 255 255 255;
   --accent: 150 90 10;
   --accent-soft: 252 240 220;
   --warn: 170 70 28;
   --warn-soft: 252 234 224;
-  --selection: 24 100 106;
-  --sidebar: 13 50 56;
-  --sidebar-hover: 22 68 74;
-  --sidebar-active: 32 86 92;
-  --sidebar-line: 28 70 76;
-  --sidebar-ink: 236 245 244;
-  --sidebar-ink-2: 172 204 204;
-  --sidebar-ink-3: 140 178 178;
-  --sidebar-brand: 255 255 255;
-  --sidebar-accent: 232 168 64;
-  --sidebar-logo: 30 112 118;
+  --selection: 15 108 115;
+  --sidebar: 238 244 244;
+  --sidebar-hover: 225 235 235;
+  --sidebar-active: 255 255 255;
+  --sidebar-line: 219 229 229;
+  --sidebar-brand: 15 108 115;
+  --sidebar-accent: 150 90 10;
+  --sidebar-logo: 15 108 115;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-brand="teal"]:not([data-theme="light"]) {
-    --brand: 110 196 196;
-    --brand-2: 150 216 214;
+    --brand: 104 200 200;
+    --brand-2: 150 218 216;
     --brand-soft: 22 52 56;
     --brand-on: 8 24 26;
     --accent: 230 170 70;
     --accent-soft: 56 42 20;
     --warn: 240 140 90;
     --warn-soft: 58 34 24;
-    --selection: 110 196 196;
-    --sidebar: 9 22 25;
-    --sidebar-hover: 18 38 42;
-    --sidebar-active: 26 54 58;
-    --sidebar-line: 24 42 46;
-    --sidebar-ink: 230 238 237;
-    --sidebar-ink-2: 160 186 186;
-    --sidebar-ink-3: 132 160 160;
-    --sidebar-brand: 230 238 237;
+    --selection: 104 200 200;
+    --sidebar: 8 13 15;
+    --sidebar-hover: 20 29 32;
+    --sidebar-active: 28 42 46;
+    --sidebar-line: 26 37 41;
+    --sidebar-brand: 150 218 216;
     --sidebar-accent: 232 168 64;
-    --sidebar-logo: 26 96 102;
+    --sidebar-logo: 20 110 116;
   }
 }
 
 :root[data-brand="teal"][data-theme="dark"] {
-  --brand: 110 196 196;
-  --brand-2: 150 216 214;
+  --brand: 104 200 200;
+  --brand-2: 150 218 216;
   --brand-soft: 22 52 56;
   --brand-on: 8 24 26;
   --accent: 230 170 70;
   --accent-soft: 56 42 20;
   --warn: 240 140 90;
   --warn-soft: 58 34 24;
-  --selection: 110 196 196;
-  --sidebar: 9 22 25;
-  --sidebar-hover: 18 38 42;
-  --sidebar-active: 26 54 58;
-  --sidebar-line: 24 42 46;
-  --sidebar-ink: 230 238 237;
-  --sidebar-ink-2: 160 186 186;
-  --sidebar-ink-3: 132 160 160;
-  --sidebar-brand: 230 238 237;
+  --selection: 104 200 200;
+  --sidebar: 8 13 15;
+  --sidebar-hover: 20 29 32;
+  --sidebar-active: 28 42 46;
+  --sidebar-line: 26 37 41;
+  --sidebar-brand: 150 218 216;
   --sidebar-accent: 232 168 64;
-  --sidebar-logo: 26 96 102;
+  --sidebar-logo: 20 110 116;
 }
 
 /* 사이드바는 대표 색이 정하는 면이다. 화면 코드의 의미 토큰(panel/ink/brand…)을
@@ -405,15 +393,12 @@
   --brand-on: 255 255 255;
 }
 
-/* 현재 위치는 면 색만으로는 약하다. 사전의 인주처럼 액센트 한 줄을 찍는다. */
+/* 현재 위치는 면에서 한 단 떠오른 알약으로 보인다. 밝은 사이드바에서는 흰 면과
+   회색 면의 차이가 작아, 가는 테두리와 그림자가 없으면 선택이 읽히지 않는다. */
 .sidebar-surface .sidebar-nav-link[aria-current="page"] {
-  box-shadow: inset 0 -2px 0 rgb(var(--accent));
-}
-
-@media (min-width: 1024px) {
-  .sidebar-surface .sidebar-nav-link[aria-current="page"] {
-    box-shadow: inset 3px 0 0 rgb(var(--accent));
-  }
+  box-shadow:
+    0 0 0 1px rgb(var(--sidebar-line)),
+    0 1px 2px rgb(var(--shadow-ink) / 0.08);
 }
 
 .graph-category-node {
@@ -492,12 +477,14 @@
        줄을 바꾸고, 한 덩어리가 칸보다 길 때만 break-word로 그 안에서 끊는다. */
     word-break: keep-all;
     overflow-wrap: break-word;
-    /* 종이 질감: 이미지 없이 그라디언트 두 겹으로만 만든다(요청 0건). */
-    background-image:
-      radial-gradient(rgb(var(--ink) / 0.022) 1px, transparent 1px),
-      radial-gradient(rgb(var(--ink) / 0.014) 1px, transparent 1px);
-    background-size: 22px 22px, 22px 22px;
-    background-position: 0 0, 11px 11px;
+    font-feature-settings: "kern", "calt", "case";
+    letter-spacing: -0.006em;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 숫자가 세로로 줄을 맞춰야 표와 통계가 정돈돼 보인다. */
+  table, .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   ::selection {
@@ -505,7 +492,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--brand));
+    outline: 2px solid rgb(var(--brand) / 0.7);
     outline-offset: 2px;
   }
 
@@ -553,9 +540,8 @@
 }
 
 @layer components {
-  /* 사전의 책등은 브랜드색, 도메인 색은 분류 정보에만 사용한다. */
   .dictionary-card {
-    @apply rounded-xl border border-line border-l-[3px] border-l-brand/60 bg-panel transition-colors hover:border-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand;
+    @apply card card-interactive;
   }
 
   /* 그래프 툴바는 사이드바를 뺀 실제 콘텐츠 폭으로 필터 표시 방식을
@@ -683,7 +669,15 @@
   }
 
   .card {
-    @apply rounded-xl border border-line bg-panel;
+    @apply rounded-xl border border-line bg-panel shadow-xs;
+  }
+
+  /* 눌러서 이동하는 카드. 테두리 색만 바뀌면 정적인 카드와 구분이 약해,
+     살짝 떠오르는 그림자로 "누를 수 있음"을 알린다. */
+  .card-interactive {
+    @apply transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:border-line-strong hover:shadow-raised
+      focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/70
+      active:translate-y-0 active:shadow-xs;
   }
 
   /* 편집 영역 안쪽 링 대신 셸 전체로 포커스를 보인다. 카드 안에 묻힌(embedded) 편집기는
@@ -742,9 +736,10 @@
   }
 
   .field {
-    @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-base sm:text-sm text-ink
-      placeholder:text-ink-3 focus:border-brand focus:outline-none
-      focus:ring-2 focus:ring-brand/25 disabled:opacity-55;
+    @apply w-full rounded-lg border border-line-strong/80 bg-panel px-3 py-2 text-base sm:text-sm text-ink shadow-xs
+      transition-[border-color,box-shadow] duration-150
+      placeholder:text-ink-3 hover:border-line-strong focus:border-brand focus:outline-none
+      focus:ring-[3px] focus:ring-brand/15 disabled:opacity-55;
   }
 
   /* 선택 필드는 일반 입력창과 형태가 비슷해도 별도 컨트롤임이 즉시 보여야 한다.
@@ -786,16 +781,17 @@
      버튼 높이가 옆 버튼과 달라지고 무엇을 누르는지도 한눈에 읽히지 않는다. */
   .btn {
     @apply inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border
-      border-transparent px-3 py-1.5 text-sm font-medium transition-[background-color,border-color,color,box-shadow,opacity] touch-manipulation
+      border-transparent px-3 py-1.5 text-sm font-medium transition-[background-color,border-color,color,box-shadow,opacity,transform] duration-150 touch-manipulation
       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/45
       focus-visible:ring-offset-2 focus-visible:ring-offset-paper
-      disabled:cursor-not-allowed disabled:opacity-50;
+      active:scale-[0.98]
+      disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
   .btn-primary {
-    @apply btn bg-brand text-brand-on hover:bg-brand-2;
+    @apply btn bg-brand text-brand-on shadow-button hover:bg-brand-2;
   }
   .btn-ghost {
-    @apply btn border-line bg-panel text-ink-2 hover:bg-panel-2 hover:text-ink;
+    @apply btn border-line-strong/80 bg-panel text-ink-2 shadow-xs hover:border-line-strong hover:bg-panel-2 hover:text-ink;
   }
   .btn-quiet {
     @apply btn text-ink-2 hover:bg-panel-2 hover:text-ink;
@@ -817,8 +813,8 @@
   }
 
   .kbd {
-    @apply inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded border
-      border-line bg-panel-2 px-1 font-mono text-[10px] text-ink-3;
+    @apply inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-[5px] border
+      border-line border-b-line-strong bg-panel px-1 font-mono text-[10px] text-ink-3;
   }
 
   .link {
@@ -879,7 +875,7 @@
   .markdown-body li { @apply my-1; }
   .markdown-body li.task-list-item { @apply list-none; }
   .markdown-body li.task-list-item input { @apply mr-2 align-middle accent-brand; }
-  .markdown-body blockquote { @apply my-4 border-l-4 border-brand/40 bg-brand-soft px-4 py-1 text-ink-2; }
+  .markdown-body blockquote { @apply my-4 rounded-r-lg border-l-[3px] border-brand/40 bg-panel-2 px-4 py-1 text-ink-2; }
   .markdown-body pre { @apply my-4 overflow-x-auto rounded-lg bg-panel-2 p-4 text-sm leading-6; }
   .markdown-body table { @apply w-full border-collapse text-sm; }
   .markdown-body th { @apply border border-line bg-panel-2 px-3 py-2 text-left font-medium; }

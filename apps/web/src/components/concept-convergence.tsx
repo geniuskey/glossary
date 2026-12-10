@@ -103,7 +103,7 @@ export function ConceptConvergence() {
       onBlur={() => setHovered(false)}
     >
       <div aria-hidden className="absolute -inset-3 -z-10 rounded-[1.25rem] border border-line/70 bg-panel-2/60" />
-      <figure className="relative overflow-hidden rounded-xl border border-line bg-panel p-6 shadow-[0_18px_50px_-30px_rgb(var(--brand)/0.35)] sm:p-7">
+      <figure className="relative overflow-hidden rounded-xl border border-line bg-panel p-6 shadow-raised sm:p-7">
         <figcaption className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-2">
             <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />하나의 개념
@@ -121,7 +121,7 @@ export function ConceptConvergence() {
         >
           <p className="text-2xl font-bold tracking-[-0.03em] text-ink sm:text-[1.75rem]">{example.name}</p>
           <p className="mt-1 text-sm font-medium text-ink-2">{example.nameKo}</p>
-          <p className="mt-4 border-l-2 border-brand/50 pl-3 text-sm leading-6 text-ink-2">{example.definition}</p>
+          <p className="mt-4 border-l-2 border-line-strong pl-3 text-sm leading-6 text-ink-2">{example.definition}</p>
         </div>
 
         <div className="mt-5 border-t border-line pt-4">

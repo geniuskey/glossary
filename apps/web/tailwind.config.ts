@@ -42,8 +42,15 @@ export default {
         ],
         mono: ["ui-monospace", "SFMono-Regular", "Cascadia Mono", "Consolas", "D2Coding", "monospace"],
       },
+      // 그림자 색도 토큰이다 — 다크 테마에서 남색 기운의 그림자는 면보다 밝아 뿌옇게 뜬다.
       boxShadow: {
-        pop: "0 12px 32px -12px rgb(0 0 0 / 0.28), 0 2px 6px -2px rgb(0 0 0 / 0.12)",
+        xs: "0 1px 2px rgb(var(--shadow-ink) / 0.05)",
+        sm: "0 1px 3px rgb(var(--shadow-ink) / 0.07), 0 1px 2px -1px rgb(var(--shadow-ink) / 0.05)",
+        md: "0 4px 10px -3px rgb(var(--shadow-ink) / 0.1), 0 2px 4px -2px rgb(var(--shadow-ink) / 0.06)",
+        lg: "0 12px 28px -8px rgb(var(--shadow-ink) / 0.18), 0 4px 8px -4px rgb(var(--shadow-ink) / 0.08), 0 0 0 1px rgb(var(--shadow-ink) / 0.03)",
+        raised: "0 6px 16px -6px rgb(var(--shadow-ink) / 0.14), 0 2px 4px -2px rgb(var(--shadow-ink) / 0.06)",
+        button: "0 1px 2px rgb(var(--shadow-ink) / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.14)",
+        pop: "0 16px 40px -12px rgb(var(--shadow-ink) / 0.24), 0 4px 10px -4px rgb(var(--shadow-ink) / 0.1), 0 0 0 1px rgb(var(--shadow-ink) / 0.04)",
         cell: "inset 0 0 0 2px rgb(var(--selection))",
       },
       keyframes: {

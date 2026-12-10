@@ -183,15 +183,15 @@ export function SearchBox({
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           placeholder={compact ? "전체 용어집에서 검색…" : "어떤 용어가 궁금한가요?"}
           className={cx(
-            "field border-line-strong bg-panel hover:border-brand/35",
+            "field",
             compact
-              ? "h-10 rounded-xl pl-10 pr-12 text-base sm:text-sm shadow-sm"
+              ? "h-9 rounded-lg border-line bg-panel-2/70 pl-10 pr-12 text-base shadow-none hover:bg-panel focus:bg-panel sm:text-sm"
               : "h-14 rounded-xl pl-12 pr-5 text-base shadow-sm",
           )}
         />
         {compact && (
           <button type="submit" aria-label="용어 검색 실행" title="검색 (입력창 이동: /)"
-            className="btn-quiet absolute right-1 top-1/2 h-9 w-10 -translate-y-1/2 p-0">
+            className="btn-quiet absolute right-0.5 top-1/2 h-8 w-10 -translate-y-1/2 p-0">
             <span className="text-xs font-medium">검색</span>
           </button>
         )}

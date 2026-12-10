@@ -59,7 +59,7 @@ function decodeSlugParam(value: string): string {
 function SurfaceChooser({ user, text, terms }: { user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>; text: string; terms: TermSummary[] }) {
   return (
     <AppShell user={user} title={text}>
-      <article className="animate-fade-up rounded-2xl border border-line bg-panel p-5 sm:p-8">
+      <article className="animate-fade-up rounded-2xl border border-line bg-panel p-5 shadow-xs sm:p-8">
         <p className="mb-2 text-[11px] font-medium text-ink-3">동음이의어</p>
         <h2 className="break-words text-3xl font-semibold tracking-[-0.035em]">{text}</h2>
         <p className="mt-2 text-sm text-ink-2">이 표기는 용어 {terms.length}개에 쓰입니다. 뜻하는 용어를 골라 주세요.</p>
@@ -176,13 +176,8 @@ export async function TermDetailPage({
         <span aria-current="page">{displayName(term)}</span>
       </nav>
 
-      <article className="animate-fade-up rounded-2xl border border-line bg-panel p-5 sm:p-8">
+      <article className="animate-fade-up rounded-2xl border border-line bg-panel p-5 shadow-xs sm:p-8">
         <div className="flex flex-wrap items-start gap-4">
-          {/* 책등은 브랜드색으로 통일한다. 분야별 색상은 도메인에만 쓴다. */}
-          <span
-            aria-hidden
-            className="mt-1.5 h-14 w-1 shrink-0 rounded-full bg-brand"
-          />
           {/* flex-1(기준 0)이면 이름 칸이 0까지 줄어들 수 있어 flex-wrap이 영영 줄을
               바꾸지 않는다. 390px에서 버튼 네 개가 옆에 남고 이름 칸이 110px로 눌려
               "Key / Performance / Indicator"가 세 줄이 됐다. 16rem을 못 받으면 버튼이
@@ -260,7 +255,7 @@ export async function TermDetailPage({
         )}
 
         {term.definitionMd && (
-          <section className="mt-6 border-l-2 border-brand/40 bg-paper px-5 py-4 text-lg leading-relaxed" aria-labelledby="definition-heading">
+          <section className="mt-6 rounded-xl bg-panel-2/70 px-5 py-4 text-lg leading-relaxed" aria-labelledby="definition-heading">
             <h2 id="definition-heading" className="mb-2 text-xs font-medium text-ink-3">한줄 정의</h2>
             <MarkdownContent>{term.definitionMd}</MarkdownContent>
           </section>
@@ -425,7 +420,7 @@ export async function TermDetailPage({
 
       </article>
 
-      <div className="mt-4 rounded-2xl border border-line bg-panel p-5 sm:p-8">
+      <div className="mt-4 rounded-2xl border border-line bg-panel p-5 shadow-xs sm:p-8">
         <TermComments
           termSlug={term.slug}
           viewer={{ id: user.id, role: user.role }}
