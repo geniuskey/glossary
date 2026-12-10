@@ -46,3 +46,11 @@ test("API 안내 페이지가 앱 사이드바에서 발견되고 실제 사용�
   expect(apiPage).toContain("GET /api/v1/openapi");
   expect(apiPage).toContain("expectedRevision");
 });
+
+test("홈은 이번 달 리더보드를 보여 주고 리더보드·프로필로 이어지며, 메뉴를 끄면 숨긴다", () => {
+  expect(homeSource).toContain("settings.leaderboard");
+  expect(homeSource).toContain('getLeaderboard("month", currentSeason("month", seoulDay()), user.id)');
+  expect(homeSource).toContain('<Link href="/leaderboard"');
+  expect(homeSource).toContain("href={`/u/${entry.user.id}`}");
+  expect(homeSource).toContain("{leaderboard && <HomeLeaderboard");
+});

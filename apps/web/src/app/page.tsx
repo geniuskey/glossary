@@ -9,6 +9,10 @@ import { HelpTip } from "@/components/help-tip";
 import { InfoFooter } from "@/components/info-links";
 import { SearchBox } from "@/components/search-box";
 import { DomainBadges, StatusBadge } from "@/components/term-badges";
+import { RankMark, TierEmblem } from "@/components/gamification";
+import { seoulDay } from "@/lib/activity/visit-throttle";
+import { currentSeason } from "@/lib/gamification/periods";
+import { getLeaderboard, type Leaderboard } from "@/lib/gamification/xp";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { needsSetup } from "@/lib/auth/setup";
 import { initialAdminEmail, isInitialAdminEmail, ssoLoginUrl } from "@/lib/auth/policy";
@@ -54,7 +58,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ [
   const raw = await searchParams;
   const rawQ = Array.isArray(raw.q) ? raw.q[0] : raw.q;
   const q = (rawQ ?? "").trim();
-  const [hits, facets, homeContent, recentTerms, workspaceSettings, aiConfig] = await Promise.all([
+  const [hits, facets, homeContent, recentTerms, workspaceSettings, aiConfig, leaderboard] = await Promise.all([
     q ? searchTerms(q, RESULT_LIMIT) : Promise.resolve<SearchHit[]>([]),
     termFacets(),
     q ? Promise.resolve(DEFAULT_HOME_CONTENT) : getHomeContent(),
@@ -63,6 +67,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ [
       .then((items) => items.filter((term): term is TermDetail => term !== null)),
     getWorkspaceMenuSettings(),
     loadAiConfig().then(publicAiConfig),
+    // 관리자가 리더보드 메뉴를 끈 설치에서는 홈에도 순위를 띄우지 않는다(메뉴 설정은 요청 단위 캐시라 다시 읽어도 조회는 한 번이다).
+    q ? Promise.resolve(null) : getWorkspaceMenuSettings().then((settings) => settings.leaderboard
+      ? getLeaderboard("month", currentSeason("month", seoulDay()), user.id)
+      : null),
   ]);
 
   return (
@@ -88,13 +96,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ [
         homeMode={workspaceSettings.homeMode}
         canEdit={user.role !== "viewer"}
         aiAvailable={aiConfig.enabled && aiConfig.secretsReadable}
+        leaderboard={leaderboard}
+        viewerId={user.id}
       />}
       <InfoFooter className="mt-16 border-t border-line pt-6" />
     </AppShell>
   );
 }
 
-function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAvailable }: { facets: TermFacets; homeContent: HomeContent; recentTerms: TermDetail[]; homeMode: WorkspaceHomeMode; canEdit: boolean; aiAvailable: boolean }) {
+function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAvailable, leaderboard, viewerId }: { facets: TermFacets; homeContent: HomeContent; recentTerms: TermDetail[]; homeMode: WorkspaceHomeMode; canEdit: boolean; aiAvailable: boolean; leaderboard: Leaderboard | null; viewerId: string }) {
   const active = facets.statuses.find((status) => status.value === "active")?.count ?? 0;
   const domains = facets.domains.slice(0, 8);
   const visibleMode = homeMode === "chat" && aiAvailable ? "chat" : "search";
@@ -160,6 +170,7 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAv
               <Stat value={facets.needsContribution} label="정리 대기" href="/contribute" accent />
             </ul>
           </section>
+          {leaderboard && <HomeLeaderboard leaderboard={leaderboard} viewerId={viewerId} canEdit={canEdit} />}
           {domains.length > 0 && <nav aria-labelledby="home-domains" className="card p-4">
             <h2 id="home-domains" className="px-2 text-sm font-bold text-ink">분야별로 찾기</h2>
             <div className="mt-3 flex flex-wrap gap-1.5 px-1">
@@ -169,6 +180,41 @@ function HomeLanding({ facets, homeContent, recentTerms, homeMode, canEdit, aiAv
         </aside>
       </div>
     </>
+  );
+}
+
+function HomeLeaderboard({ leaderboard, viewerId, canEdit }: { leaderboard: Leaderboard; viewerId: string; canEdit: boolean }) {
+  const top = leaderboard.entries.slice(0, 3);
+  const me = leaderboard.entries.find((entry) => entry.user.id === viewerId);
+  return (
+    <section aria-labelledby="home-leaderboard" className="card p-4">
+      <div className="flex items-baseline justify-between gap-2 px-2">
+        <h2 id="home-leaderboard" className="text-sm font-bold text-ink">이번 달 리더보드</h2>
+        {leaderboard.season && <span className="text-[11px] text-ink-3">{leaderboard.season.label}</span>}
+      </div>
+      {top.length > 0 ? (
+        <ol className="mt-2">
+          {top.map((entry) => (
+            <li key={entry.user.id}>
+              <Link href={`/u/${entry.user.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-panel-2">
+                <RankMark rank={entry.rank} />
+                {entry.standing && <TierEmblem tier={entry.standing.tier} size={18} />}
+                <span className="min-w-0 flex-1 truncate text-sm text-ink">{entry.user.name}</span>
+                <span className="text-xs font-semibold tabular-nums text-ink">{entry.xp.toLocaleString("ko-KR")}<span className="ml-0.5 font-normal text-ink-3">XP</span></span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-2 px-2 text-xs leading-5 text-ink-3">이번 달 기록이 아직 없습니다. 첫 기여자가 되어 보세요.</p>
+      )}
+      <p className="mt-2 border-t border-line px-2 pt-3 text-xs text-ink-2">
+        {me?.standing
+          ? <>내 순위 <span className="font-semibold text-ink">{me.rank}위</span> · {me.standing.label} · {me.xp.toLocaleString("ko-KR")} XP</>
+          : canEdit ? "용어를 등록하거나 다듬으면 순위에 오릅니다." : "기여 경험치로 매기는 이번 달 순위입니다."}
+      </p>
+      <Link href="/leaderboard" className="btn-quiet btn-sm mt-2 w-full justify-between">리더보드 전체 보기 <IconArrow /></Link>
+    </section>
   );
 }
 
