@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { loadTermForPage, termPageMetadata } from "@/lib/terms/page-metadata";
+import { decodeRouteParam } from "@/lib/ui/route-param";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listRevisions } from "@/lib/terms/update";
 import { displayName, isoDate, relativeTime } from "@/lib/ui/format";
@@ -16,7 +17,7 @@ export default async function TermHistoryPage({ params }: { params: Promise<{ sl
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { slug } = await params;
+  const slug = decodeRouteParam((await params).slug);
   const term = await loadTermForPage(slug);
   if (!term) notFound();
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { loadTermForPage, termPageMetadata } from "@/lib/terms/page-metadata";
+import { decodeRouteParam } from "@/lib/ui/route-param";
 import { TermForm, type TermFormInitial } from "@/components/term-form";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { termFacets } from "@/lib/terms/query";
@@ -20,8 +21,8 @@ export default async function EditTermPage({ params }: { params: Promise<{ slug:
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { slug } = await params;
-  if (user.role === "viewer") redirect(`/g/${slug}`);
+  const slug = decodeRouteParam((await params).slug);
+  if (user.role === "viewer") redirect(`/g/${encodeURIComponent(slug)}`);
   const term = await loadTermForPage(slug);
   if (!term) notFound();
 

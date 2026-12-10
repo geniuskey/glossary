@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { getTermByIdOrSlug } from "@/lib/terms/query";
 import { relativeTime } from "@/lib/ui/format";
 import { getWikiPageBySlug } from "@/lib/wiki/store";
+import { decodeRouteParam } from "@/lib/ui/route-param";
 
 export const metadata = { title: "위키" };
 
@@ -15,7 +16,7 @@ const STATUS_LABEL = { draft: "초안", published: "공개", archived: "보관" 
 export default async function WikiDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const { slug } = await params;
+  const slug = decodeRouteParam((await params).slug);
   const page = await getWikiPageBySlug(slug);
   if (!page) {
     const legacyTerm = await getTermByIdOrSlug(slug);

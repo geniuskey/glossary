@@ -558,7 +558,12 @@ export function ChatPanel({ enabled, initialSessionId, initialQuestion, setupHre
         ) : historyError ? (
           <div className="grid min-h-64 place-items-center text-center"><div>
             <p className="text-sm text-danger" role="alert">{historyError}</p>
-            <button type="button" className="btn-ghost mt-3" onClick={() => { setHistoryLoading(true); setHistoryRetry((value) => value + 1); }}>다시 불러오기</button>
+            {/* 지워졌거나 남의 대화 주소는 다시 불러와도 같은 오류다. 그 자리에서 새 대화로 넘어가게 하고,
+                뒤로 가기로 깨진 주소에 돌아오지 않도록 기록을 바꿔 쓴다. */}
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {routeSessionId && <button type="button" className="btn-primary" onClick={() => resetConversation(true)}>새 대화 시작</button>}
+              <button type="button" className="btn-ghost" onClick={() => { setHistoryLoading(true); setHistoryRetry((value) => value + 1); }}>다시 불러오기</button>
+            </div>
           </div></div>
         ) : !enabled ? (
           <div className="grid min-h-64 place-items-center text-center">

@@ -368,7 +368,7 @@ export function CandidateCheckPanel({
               </div>
             </div>
             {result ? (
-              <pre id="document-content" tabIndex={0} aria-label="점검된 문서 본문" className="field min-h-[30rem] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words border-line-strong bg-panel font-mono text-sm leading-7 text-ink xl:min-h-0">
+              <pre id="document-content" tabIndex={0} aria-label="점검된 문서 본문" className="field min-h-40 max-h-[60dvh] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words border-line-strong bg-panel font-mono text-sm leading-7 text-ink xl:max-h-none xl:min-h-0">
                 <HighlightedDocument content={content} highlights={highlights} selectedStart={selectedStart} onSelect={selectHighlight} />
               </pre>
             ) : (
