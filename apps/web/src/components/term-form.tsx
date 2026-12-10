@@ -994,7 +994,9 @@ function FormTextField({
   }
   return (
     <div className="block min-w-0">
-      <span className="label inline-flex items-center gap-1.5"><label htmlFor={`term-${name}`}>{label}</label>{hint && <HelpTip text={hint} />}</span>
+      {/* min-h-6 = HelpTip 높이. 도움말이 있는 칸과 없는 칸이 나란히 서면 라벨 줄 높이가
+          달라 "대표 영문 용어"와 "대표 국문 용어" 입력칸이 3px 어긋나 있었다. */}
+      <span className="label inline-flex min-h-6 items-center gap-1.5"><label htmlFor={`term-${name}`}>{label}</label>{hint && <HelpTip text={hint} />}</span>
       <input
         id={`term-${name}`}
         name={name}

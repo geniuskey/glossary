@@ -487,6 +487,11 @@
 
   body {
     @apply bg-paper text-ink antialiased;
+    /* 한국어는 기본값(normal)이면 음절마다 줄을 바꾼다. 모바일 390px에서 "직접 편/집",
+       "결과가 여기에 표/시됩니다", "핵심성과/지표"처럼 낱말이 쪼개졌다. 띄어쓰기에서만
+       줄을 바꾸고, 한 덩어리가 칸보다 길 때만 break-word로 그 안에서 끊는다. */
+    word-break: keep-all;
+    overflow-wrap: break-word;
     /* 종이 질감: 이미지 없이 그라디언트 두 겹으로만 만든다(요청 0건). */
     background-image:
       radial-gradient(rgb(var(--ink) / 0.022) 1px, transparent 1px),
@@ -777,8 +782,10 @@
     @apply mb-1.5 block text-xs font-medium tracking-wide text-ink-2;
   }
 
+  /* 버튼 글자는 줄을 바꾸지 않는다. 좁은 헤더에서 "중복 후보 검토"가 두 줄로 접히면
+     버튼 높이가 옆 버튼과 달라지고 무엇을 누르는지도 한눈에 읽히지 않는다. */
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-lg border
+    @apply inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border
       border-transparent px-3 py-1.5 text-sm font-medium transition-[background-color,border-color,color,box-shadow,opacity] touch-manipulation
       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/45
       focus-visible:ring-offset-2 focus-visible:ring-offset-paper

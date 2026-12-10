@@ -18,7 +18,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const initialQuestion = rawPrompt?.trim().slice(0, 20_000) || undefined;
   return (
     <AppShell user={user} title="용어 챗봇" current="chat" wide>
-      <ChatPanel enabled={config.enabled && config.secretsReadable} initialQuestion={initialQuestion} />
+      <ChatPanel enabled={config.enabled && config.secretsReadable} setupHref={user.role === "admin" ? "/admin?tab=ai" : undefined} initialQuestion={initialQuestion} />
     </AppShell>
   );
 }

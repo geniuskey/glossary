@@ -53,7 +53,7 @@ function isLargePastedMessage(content: string): boolean {
   return content.length > 500 || content.split(/\r?\n/).length > 5;
 }
 
-export function ChatPanel({ enabled, initialSessionId, initialQuestion }: { enabled: boolean; initialSessionId?: string; initialQuestion?: string }) {
+export function ChatPanel({ enabled, initialSessionId, initialQuestion, setupHref }: { enabled: boolean; initialSessionId?: string; initialQuestion?: string; setupHref?: string }) {
   const pathname = usePathname();
   const routeSessionId = pathname?.startsWith("/c/") ? pathname.slice(3) : pathname ? null : initialSessionId ?? null;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -562,7 +562,10 @@ export function ChatPanel({ enabled, initialSessionId, initialQuestion }: { enab
           <div className="grid min-h-64 place-items-center text-center">
             <div>
               <p className="text-sm font-medium text-ink">용어 챗봇이 아직 연결되지 않았습니다.</p>
-              <p className="mt-1 text-xs text-ink-3">관리자가 AI 연결을 설정하고 활성화해야 합니다.</p>
+              {/* 관리자에게 "관리자가 설정해야 합니다"만 보여 주면 어디서 하는지 다시 찾아야 한다. */}
+              {setupHref
+                ? <Link href={setupHref} className="btn-primary btn-sm mt-3">AI 연결 설정하기</Link>
+                : <p className="mt-1 text-xs text-ink-3">관리자가 AI 연결을 설정하고 활성화해야 합니다.</p>}
             </div>
           </div>
         ) : messages.length === 0 ? (

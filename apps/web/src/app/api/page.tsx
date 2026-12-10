@@ -235,7 +235,9 @@ export default async function ApiPage() {
           </div>
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]" aria-labelledby="response-heading">
+        {/* 칸 최소 폭을 0으로 묶는다. 암묵적 열(auto)과 1fr은 최소 폭이 내용의 min-content라,
+            줄을 바꾸지 않는 <pre> 한 줄이 칸을 밀어 360px 화면이 317px 가로로 넘쳤다. */}
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" aria-labelledby="response-heading">
           <div className="card p-5 sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand">05 · Safe updates</p>
             <h2 id="response-heading" className="mt-1 text-lg font-semibold text-ink">수정은 덮어쓰지 않도록</h2>

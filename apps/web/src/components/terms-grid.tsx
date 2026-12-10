@@ -2017,7 +2017,9 @@ function GridToolbar(props: {
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
         {props.toolbarActions}
         <Menu
-          label={`${DENSITY_LABEL[props.density]} 밀도`}
+          // 390px에서 오른쪽 묶음이 두 줄로 접혀 도구줄만 세 줄(약 120px)이 됐다. 좁은 화면에서는
+          // "밀도"·"열 9/13"·"공유"로 줄여 한 줄에 둔다. 현재 값은 메뉴를 열면 보인다.
+          label={<><span className="max-sm:hidden">{DENSITY_LABEL[props.density]} </span>밀도</>}
           open={props.menu === "density"}
           onToggle={() => props.setMenu(props.menu === "density" ? null : "density")}
           width="w-36"
@@ -2047,7 +2049,7 @@ function GridToolbar(props: {
         </Menu>
 
         <Menu
-          label={`열 설정 ${props.columns.length}/${GRID_COLUMNS.length}`}
+          label={<>열<span className="max-sm:hidden"> 설정</span> {props.columns.length}/{GRID_COLUMNS.length}</>}
           open={props.menu === "columns"}
           onToggle={() => props.setMenu(props.menu === "columns" ? null : "columns")}
           width="w-72"
@@ -2150,7 +2152,7 @@ function Menu({
   width,
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
   open: boolean;
   onToggle: () => void;
   width: string;
@@ -2501,7 +2503,9 @@ function StatusBar(props: {
   const cells = props.range ? rangeCells(props.range) : 0;
 
   return (
-    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 overflow-x-auto whitespace-nowrap border-t border-line bg-panel px-3 py-1.5 text-[11px]">
+    // 좁은 화면에서는 가운데 맞춤을 버리고 두 칸으로 둔다. 세 칸이면 양옆 1fr이 각각
+    // 60px 남짓이라, 줄바꿈하지 않는 "현재 50행 · 전체 150행"이 가운데 "보기"를 덮었다.
+    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 overflow-x-auto whitespace-nowrap border-t border-line bg-panel px-3 py-1.5 text-[11px] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <span className="flex min-w-0 items-center gap-3">
         <span className="text-ink-3">
           <span className="font-medium text-ink-2">현재 {props.rowCount}</span>행
@@ -2527,9 +2531,9 @@ function StatusBar(props: {
 
       {/* R93: 51번째 용어부터는 이 링크 없이는 UI로 도달할 수 없다. 별도
           바를 만들지 않고 상태선의 가운데 칸에 두어 항상 중앙에 맞춘다. */}
-      <nav aria-label="시트 페이지" className="flex items-center gap-3 justify-self-center">
+      <nav aria-label="시트 페이지" className="flex items-center gap-3 justify-self-end sm:justify-self-center">
         <label className="flex items-center gap-1.5 text-ink-3">
-          <span>보기</span>
+          <span className="max-sm:sr-only">보기</span>
           <select
             aria-label="페이지당 행 수"
             className="h-6 rounded-md border border-line bg-panel px-1.5 text-[11px] text-ink-2 focus:border-brand focus:outline-none"
@@ -2552,7 +2556,7 @@ function StatusBar(props: {
         </StatusPageLink>
       </nav>
 
-      <span className="flex min-w-0 justify-end">
+      <span className="flex min-w-0 justify-end max-sm:col-span-2 max-sm:empty:hidden">
         {props.pickedCount > 0 && (
           <span className="flex shrink-0 flex-nowrap items-center gap-1.5">
           <span className="font-medium text-ink">현재 페이지 {props.pickedCount}줄 선택</span>

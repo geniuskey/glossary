@@ -154,7 +154,11 @@ export async function AppShell({
               42rem까지 유동적으로 늘고 줄어든다. 타이틀 열에는 한글 약 4자 폭을
               남겨 좁은 데스크톱에서도 제목이 여러 줄로 뭉개지지 않게 한다. */}
           <div className="flex w-full items-center gap-2 lg:grid lg:grid-cols-[minmax(4rem,1fr)_minmax(0,42rem)_auto] lg:gap-4">
-            <TitleTag className="sr-only min-w-0 truncate text-sm font-semibold tracking-tight text-ink lg:not-sr-only">
+            {/* 좁은 화면에서 제목을 숨기는 것은 검색창에 자리를 주기 위해서다. 검색창이 없는
+                화면(홈)까지 숨기면 이 줄이 오른쪽 버튼 세 개만 남은 빈 줄이 된다. */}
+            <TitleTag className={search
+              ? "sr-only min-w-0 truncate text-sm font-semibold tracking-tight text-ink lg:not-sr-only"
+              : "min-w-0 truncate text-sm font-semibold tracking-tight text-ink"}>
               {title}
             </TitleTag>
             {search && (

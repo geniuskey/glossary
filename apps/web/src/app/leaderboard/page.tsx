@@ -228,6 +228,17 @@ function Podium({ entries, season }: { entries: LeaderboardEntry[]; season: Seas
           </Link>
         );
       })}
+      {/* 참여자가 한두 명이면 1위 카드만 가운데 떠 있고 양옆이 비어 화면이 기운 것처럼
+          보였다. 빈 자리도 시상대 모양을 지키고, 다음 순위가 열려 있다는 것을 알린다. */}
+      {[1, 2].filter((index) => index >= entries.length).map((index) => (
+        <div
+          key={`empty-${index}`}
+          className={cx("flex min-h-40 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line px-2 py-4 text-center", PODIUM_PLACE[index])}
+        >
+          <RankMark rank={index + 1} className="opacity-50" />
+          <span className="text-xs text-ink-3">아직 비어 있습니다</span>
+        </div>
+      ))}
     </section>
   );
 }

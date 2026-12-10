@@ -239,7 +239,10 @@ function formatStateOf(state: EditorState): MarkdownFormatState {
   return markdownFormatState(line.text, from - line.from, Math.min(to, line.to) - line.from, inCodeBlock);
 }
 
-const SIZE_LEVELS = [500, 640, 780] as const;
+// 각 단계의 도구가 한 줄에 다 들어가는 편집기 폭(px). 실측으로 맞춘다 — 예전 값
+// [500, 640, 780]은 실제 필요한 폭(글자 서식 504, 보기 이름 681, 문단 서식 826)보다
+// 작아서 1440px 화면의 용어 편집(편집기 808px)에서 맨 끝 "전체 화면" 버튼이 잘렸다.
+const SIZE_LEVELS = [520, 700, 846] as const;
 
 export function MarkdownEditor({
   name,
@@ -797,7 +800,11 @@ export function MarkdownEditor({
           title={`블록 종류: ${blockLabel}`}
           radio
           disabled={disabled}
-          triggerClassName="inline-flex h-8 w-[6.25rem] shrink-0 items-center justify-between gap-1 rounded-md px-2.5 text-[13px] font-medium text-ink transition-colors hover:bg-panel-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
+          triggerClassName={cx(
+            "inline-flex h-8 shrink-0 items-center justify-between gap-1 rounded-md text-[13px] font-medium text-ink transition-colors hover:bg-panel-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40",
+            // 가장 좁은 단계(360px 폰, 편집기 326px)는 도구가 332px라 6px 넘쳤다.
+            sizeLevel === 0 ? "w-[5.75rem] px-2" : "w-[6.25rem] px-2.5",
+          )}
           trigger={<><span className="truncate">{blockLabel}</span><EditorIcon name="chevron" size={14} className="shrink-0 text-ink-3" /></>}
           onSelect={runToolbarAction}
           sections={[{

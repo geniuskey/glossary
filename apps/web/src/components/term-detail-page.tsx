@@ -183,7 +183,11 @@ export async function TermDetailPage({
             aria-hidden
             className="mt-1.5 h-14 w-1 shrink-0 rounded-full bg-brand"
           />
-          <div className="min-w-0 flex-1">
+          {/* flex-1(기준 0)이면 이름 칸이 0까지 줄어들 수 있어 flex-wrap이 영영 줄을
+              바꾸지 않는다. 390px에서 버튼 네 개가 옆에 남고 이름 칸이 110px로 눌려
+              "Key / Performance / Indicator"가 세 줄이 됐다. 16rem을 못 받으면 버튼이
+              아래 줄로 내려간다. */}
+          <div className="min-w-0 flex-[1_1_16rem]">
             <h2 className="break-words text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">{displayName(term)}</h2>
             {term.nameEn && term.nameKo && <p className="mt-0.5 text-ink-2">{term.nameKo}</p>}
             {/* F3: fullNameKo는 스키마·생성·수정·API 응답에 전부 있는데 화면에는
@@ -199,7 +203,8 @@ export async function TermDetailPage({
           {/* 주 버튼은 묶음 끝에 둔다. 가운데 끼어 있으면 "편집"이 보조 버튼 사이에서
               먼저 눈에 띄지 않는다. viewer는 /edit에서 이 화면으로 되돌려지므로
               편집·AI 검토를 아예 보여주지 않는다 — 누르면 말없이 튕기는 버튼이 된다. */}
-          <div className="flex flex-wrap gap-1.5">
+          {/* ml-5 = 책등(4px) + gap(16px). 아래 줄로 내려갔을 때 이름과 같은 선에서 시작한다. */}
+          <div className="ml-5 flex flex-wrap gap-1.5">
             <Link href={`/graph?view=semantic&focus=${encodeURIComponent(term.slug)}`} className="btn-ghost btn-sm">
               의미 관계
             </Link>

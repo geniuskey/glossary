@@ -95,9 +95,11 @@ export default async function ContributePage({ searchParams }: { searchParams: P
       <p className="mb-4 text-xl font-semibold tracking-tight text-balance lg:hidden">함께 정리</p>
       {tab !== "agent" && tab !== "duplicates" && <QueueRefresh active={reviewQueue.counts.active > 0} />}
       <div className="flex min-w-0 items-end gap-2 border-b border-line">
-        <nav className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden" aria-label="함께 정리 주요 작업">
+        {/* 390px에서는 네 번째 탭 "내 작업"이 스크롤 밖에 완전히 숨어 있었다. 주 메뉴와 같은
+            흐림으로 옆에 더 있다는 것을 보이고, pr-8로 마지막 탭은 흐림 밖으로 꺼낸다. */}
+        <nav className="nav-scroll-fade flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden pr-8 lg:pr-0" aria-label="함께 정리 주요 작업">
           {PRIMARY_TABS.map((item) => (
-            <Link key={item.key} href={item.href} aria-current={tab === item.key ? "page" : undefined} className={cx("relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition", tab === item.key ? "border-brand text-brand" : "border-transparent text-ink-3 hover:text-ink")}>
+            <Link key={item.key} href={item.href} aria-current={tab === item.key ? "page" : undefined} className={cx("relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition sm:px-4", tab === item.key ? "border-brand text-brand" : "border-transparent text-ink-3 hover:text-ink")}>
               {item.label}
             </Link>
           ))}

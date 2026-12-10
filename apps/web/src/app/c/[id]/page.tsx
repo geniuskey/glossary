@@ -15,7 +15,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const config = publicAiConfig(await loadAiConfig());
   return (
     <AppShell user={user} title="용어 챗봇" current="chat" wide>
-      <ChatPanel enabled={config.enabled && config.secretsReadable} initialSessionId={id} />
+      <ChatPanel enabled={config.enabled && config.secretsReadable} setupHref={user.role === "admin" ? "/admin?tab=ai" : undefined} initialSessionId={id} />
     </AppShell>
   );
 }
