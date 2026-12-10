@@ -63,7 +63,7 @@ export default async function EditTermPage({ params }: { params: Promise<{ slug:
   };
 
   return (
-    <AppShell user={user} title={`${displayName(term)} 편집`} current="sheet" roomy dense>
+    <AppShell user={user} title="용어 편집" current="sheet" roomy dense>
       <header className="mb-3 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-2">
         <Link href="/sheet" className="shrink-0 text-xs text-ink-3 hover:text-ink">
           ← 시트

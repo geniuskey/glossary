@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { mergeVerdicts, pendingCandidates, rebaseResult } from "@/lib/validation/live-check";
 import { CandidateCleanup } from "./candidate-cleanup";
 
 export interface CandidateView {
@@ -51,11 +52,22 @@ interface RefinementItem {
   reason: string | null;
 }
 
-/** 2차(AI) 정제 상태. 1차 규칙 결과는 먼저 보여 주고, 이 값이 도착하면 일반어를 걷어 낸다. */
-type Refinement =
-  | { status: "running" }
-  | { status: "done"; mode: "ai" | "rules"; notice: string | null; items: RefinementItem[] }
-  | { status: "failed"; message: string };
+/**
+ * 2차(AI) 정제 상태. 1차 규칙 결과는 먼저 보여 주고, 판정이 도착하면 일반어를 걷어 낸다.
+ * 판정(items)은 본문을 고치는 동안 계속 쌓인다 — 새 판정을 기다리는 중에도 이미 받은 판정으로
+ * 일반어를 가려 두어야, 고칠 때마다 걸러 낸 일반어가 잠깐씩 되살아나지 않는다.
+ */
+interface Refinement {
+  status: "running" | "done" | "failed";
+  mode: "ai" | "rules" | null;
+  notice: string | null;
+  message?: string;
+  items: RefinementItem[];
+}
+
+const LIVE_CHECK_DELAY_MS = 450;
+// 규칙 점검은 수십 ms지만 AI 판정은 로컬 모델에서 수십 초다. 손을 잠깐 멈춘 정도로는 부르지 않는다.
+const LIVE_REFINE_DELAY_MS = 1_500;
 
 type CheckView = "check" | "candidates";
 type DisplayKind = "error" | "warning" | "unregistered" | "registered";
@@ -105,6 +117,8 @@ export function CandidateCheckPanel({
   const [view, setView] = useState<CheckView>(initialView);
   const [content, setContent] = useState("");
   const [result, setResult] = useState<ValidationResult | null>(null);
+  // result가 계산된 본문. 응답을 기다리는 사이 바뀐 본문에는 rebaseResult로 위치를 옮겨 맞춘다.
+  const [resultContent, setResultContent] = useState("");
   const [checking, setChecking] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -120,12 +134,25 @@ export function CandidateCheckPanel({
   const [refinement, setRefinement] = useState<Refinement | null>(null);
   const [showDropped, setShowDropped] = useState(false);
   const runRef = useRef<{ id: number; abort: AbortController | null }>({ id: 0, abort: null });
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const refinementRef = useRef<Refinement | null>(null);
+  // 커서 때문에 AI에 묻지 않고 남겨 둔 후보가 있는 마지막 규칙 결과. 입력칸을 벗어나면 마저 묻는다.
+  const deferredRef = useRef<{ text: string; findings: ValidationFinding[] } | null>(null);
+  refinementRef.current = refinement;
+  const resultRef = useRef(result);
+  resultRef.current = result;
 
-  const effectiveResult = useMemo(() => result ? applyRefinement(result, refinement) : null, [result, refinement]);
-  const droppedItems = refinement?.status === "done" ? refinement.items.filter((item) => !item.keep) : [];
+  const liveResult = useMemo(() => result ? rebaseResult(result, resultContent, content) : null, [result, resultContent, content]);
+  const effectiveResult = useMemo(() => liveResult ? applyRefinement(liveResult, refinement) : null, [liveResult, refinement]);
+  const stale = result !== null && resultContent !== content;
+  const droppedItems = refinement?.items.filter((item) => !item.keep) ?? [];
   const highlights = useMemo(() => effectiveResult ? buildHighlights(content, effectiveResult) : [], [content, effectiveResult]);
   const groups = useMemo(() => buildGroups(highlights), [highlights]);
   const lineStarts = useMemo(() => result ? getLineStarts(content) : [0], [content, result]);
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
   const unregisteredTerms = groups.filter((group) => group.kind === "unregistered").map((group) => group.text);
   const unregisteredText = unregisteredTerms.join(", ");
   const filteredGroups = groups.filter((group) =>
@@ -169,9 +196,30 @@ export function CandidateCheckPanel({
     if (!next) return;
     setSelectedKey(group.key);
     setSelectedStart(next.start);
+    // 본문은 입력칸 그대로라 표시는 뒤판(backdrop)에 있다. 뒤판의 표시 위치로 입력칸을 굴리고,
+    // 그 표기를 선택해 두어 바로 고쳐 쓸 수 있게 한다.
+    const textarea = textareaRef.current;
     const mark = document.getElementById(markId(next.start, next.end));
-    mark?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    mark?.focus({ preventScroll: true });
+    if (!textarea) return;
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(next.start, next.end);
+    if (mark) textarea.scrollTop = Math.max(0, mark.offsetTop - textarea.clientHeight / 2);
+    textarea.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+
+  // 입력칸 위의 표시는 누를 수 없으니(입력칸이 덮고 있다) 커서가 놓인 표기를 결과 목록에서 골라 준다.
+  function selectAtCaret() {
+    const caret = textareaRef.current?.selectionStart;
+    if (caret === undefined || !textareaRef.current || textareaRef.current.selectionEnd !== caret) return;
+    const hit = highlights.find((highlight) => highlight.span.start <= caret && caret <= highlight.span.end);
+    if (hit) selectHighlight(hit);
+  }
+
+  function syncBackdrop() {
+    if (backdropRef.current && textareaRef.current) {
+      backdropRef.current.scrollTop = textareaRef.current.scrollTop;
+      backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    }
   }
 
   async function copyTerms() {
@@ -188,12 +236,21 @@ export function CandidateCheckPanel({
     runRef.current = { id: runRef.current.id + 1, abort: null };
   }
 
+  function clearTimer() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }
+
   // 1차(규칙)는 /validate로 바로 보여 주고, 2차(AI)는 /validate/refine이 끝나면 덧씌운다.
   // 후보 누적은 2차가 맡는다 — 1차에서 누적하면 AI가 거를 일반어까지 후보 관리에 쌓인다.
-  async function runCheck(text: string) {
+  // live: 타이핑으로 다시 점검하는 경우. 결과 목록의 필터·선택을 지우지 않고, AI는 손을 더 오래
+  // 멈춘 뒤에만 부르며, 커서가 닿은 낱말은 묻지 않는다.
+  async function runCheck(text: string, live = false) {
+    clearTimer();
     if (!text.trim()) {
+      if (live) return;
       setError("점검할 문서를 입력해 주세요.");
-      document.getElementById("document-content")?.focus();
+      textareaRef.current?.focus();
       return;
     }
     cancelRun();
@@ -203,9 +260,7 @@ export function CandidateCheckPanel({
     const current = () => runRef.current.id === id;
     setChecking(true);
     setError(null);
-    setCopyStatus("");
-    setRefinement(null);
-    setShowDropped(false);
+    let findings: ValidationFinding[];
     try {
       const response = await fetch("/api/v1/validate", {
         method: "POST",
@@ -216,36 +271,61 @@ export function CandidateCheckPanel({
       const body = await response.json().catch(() => null) as ValidationResult & { error?: { message?: string } } | null;
       if (!response.ok || !body?.findings || !body?.stats) throw new Error(body?.error?.message ?? "문서를 점검하지 못했습니다. 다시 시도해 주세요.");
       if (!current()) return;
+      // 타이머 안에서 불리면 이 함수가 본 result는 예전 값이라 ref로 지금 값을 본다.
+      const fresh = resultRef.current === null;
       setResult(body);
-      setResultFilter("all");
-      setResultQuery("");
-      setVisibleCount(100);
-      setSelectedKey(null);
-      setSelectedStart(null);
+      setResultContent(text);
+      if (fresh) {
+        setCopyStatus("");
+        setResultFilter("all");
+        setResultQuery("");
+        setVisibleCount(100);
+        setSelectedKey(null);
+        setSelectedStart(null);
+      }
       setChecking(false);
+      findings = body.findings;
     } catch (cause) {
       if (!current()) return;
       setChecking(false);
+      if (abort.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : "문서를 점검하지 못했습니다.");
       return;
     }
+    await refineCandidates(text, findings, { live, abort, current });
+  }
 
-    setRefinement({ status: "running" });
+  async function refineCandidates(text: string, findings: ValidationFinding[], run: { live: boolean; abort: AbortController; current: () => boolean }) {
+    const previous = refinementRef.current;
+    const judged = new Set((previous?.items ?? []).flatMap((item) => item.surfaces));
+    const textarea = textareaRef.current;
+    const caret = run.live && textarea && document.activeElement === textarea && textarea.selectionStart === textarea.selectionEnd ? textarea.selectionStart : null;
+    const { ask, typing } = pendingCandidates(findings, judged, caret);
+    deferredRef.current = typing.length ? { text, findings } : null;
+    if (!ask.length) return;
+    if (run.live) {
+      await new Promise((resolve) => setTimeout(resolve, LIVE_REFINE_DELAY_MS));
+      if (!run.current()) return;
+    }
+    const base = previous ?? { status: "running" as const, mode: null, notice: null, items: [] };
+    setRefinement({ ...base, status: "running" });
     try {
       const response = await fetch("/api/v1/validate/refine", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content: text, format: "markdown", options: { collectCandidates: true } }),
-        signal: abort.signal,
+        // 이미 판정받은 표기와 아직 치는 중인 낱말은 빼고 묻는다. 서버는 뺀 표기를 판정도 기록도 하지 않는다.
+        body: JSON.stringify({ content: text, format: "markdown", options: { collectCandidates: true, ignoredCandidates: [...judged, ...typing].slice(0, 1_000) } }),
+        signal: run.abort.signal,
       });
       const body = await response.json().catch(() => null) as { mode?: "ai" | "rules"; notice?: string | null; items?: RefinementItem[]; error?: { message?: string } } | null;
       if (!response.ok || !body?.mode || !Array.isArray(body.items)) throw new Error(body?.error?.message ?? "AI 정제를 마치지 못했습니다.");
-      if (!current()) return;
-      setRefinement({ status: "done", mode: body.mode, notice: body.notice ?? null, items: body.items });
+      if (!run.current()) return;
+      const items = body.items;
+      setRefinement((now) => ({ status: "done", mode: body.mode ?? null, notice: body.notice ?? null, items: mergeVerdicts(now?.items ?? [], items) }));
       router.refresh();
     } catch (cause) {
-      if (!current() || abort.signal.aborted) return;
-      setRefinement({ status: "failed", message: cause instanceof Error ? cause.message : "AI 정제를 마치지 못했습니다." });
+      if (!run.current() || run.abort.signal.aborted) return;
+      setRefinement((now) => ({ ...(now ?? base), status: "failed", message: cause instanceof Error ? cause.message : "AI 정제를 마치지 못했습니다." }));
     }
   }
 
@@ -254,13 +334,26 @@ export function CandidateCheckPanel({
     void runCheck(content);
   }
 
-  // 붙여넣기·끌어놓기로 본문이 들어오면 버튼 없이 바로 점검한다. 타이핑 중에는 점검하지 않는다 —
-  // 글자마다 점검하면 본문이 강조 보기로 바뀌어 입력이 끊긴다.
+  // 붙여넣기·끌어놓기는 입력이 끝난 것이라 바로 점검하고, 타이핑은 손을 멈추면 다시 점검한다.
+  // 본문은 점검 뒤에도 같은 입력칸이라 다시 붙여 넣거나 고치면 그 자리에서 결과가 바뀐다.
   function onContentChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const next = event.target.value;
     setContent(next);
+    if (!next.trim()) {
+      clearTimer();
+      cancelRun();
+      setChecking(false);
+      setResult(null);
+      setResultContent("");
+      return;
+    }
     const inputType = (event.nativeEvent as InputEvent).inputType;
-    if ((inputType === "insertFromPaste" || inputType === "insertFromDrop") && next.trim()) void runCheck(next);
+    if (inputType === "insertFromPaste" || inputType === "insertFromDrop") {
+      void runCheck(next);
+      return;
+    }
+    clearTimer();
+    timerRef.current = setTimeout(() => void runCheck(next, true), LIVE_CHECK_DELAY_MS);
   }
 
   function onContentKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -270,20 +363,32 @@ export function CandidateCheckPanel({
     }
   }
 
-  function editContent() {
+  // 커서 때문에 미뤄 둔 후보는 입력칸을 벗어나면 마저 묻는다. 그 사이 본문이 바뀌었으면 다음 점검이 맡는다.
+  function onContentBlur() {
+    const deferred = deferredRef.current;
+    if (!deferred || deferred.text !== content || timerRef.current) return;
+    deferredRef.current = null;
     cancelRun();
-    setChecking(false);
-    setResult(null);
-    setRefinement(null);
-    setSelectedKey(null);
-    setSelectedStart(null);
-    requestAnimationFrame(() => document.getElementById("document-content")?.focus());
+    const abort = new AbortController();
+    const id = runRef.current.id;
+    runRef.current.abort = abort;
+    void refineCandidates(deferred.text, deferred.findings, { live: false, abort, current: () => runRef.current.id === id });
   }
 
   function startNewDocument() {
-    editContent();
+    clearTimer();
+    cancelRun();
+    setChecking(false);
+    setResult(null);
+    setResultContent("");
+    setRefinement(null);
+    setShowDropped(false);
+    setSelectedKey(null);
+    setSelectedStart(null);
     setContent("");
     setError(null);
+    deferredRef.current = null;
+    requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
   async function dismiss(id: string) {
@@ -358,27 +463,47 @@ export function CandidateCheckPanel({
         <section className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-stretch">
           <form className="flex min-w-0 flex-col rounded-xl border border-line bg-panel-2 p-3 shadow-sm xl:h-[calc(100dvh-8.5rem)] xl:min-h-[36rem]" onSubmit={checkDocument}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              {result ? <span className="text-sm font-semibold text-ink">문서 본문</span> : <label htmlFor="document-content" className="text-sm font-semibold text-ink">문서 본문</label>}
+              <label htmlFor="document-content" className="text-sm font-semibold text-ink">문서 본문</label>
               <div className="flex items-center gap-3">
+                {result && <span role="status" className="text-xs text-ink-3">{checking || stale ? "다시 점검하는 중…" : "고치면 바로 다시 점검합니다"}</span>}
                 <span className="text-xs tabular-nums text-ink-3">{content.length.toLocaleString("ko-KR")} / 1,000,000자</span>
-                {result && <>
-                  <button type="button" className="btn-quiet h-8 px-2.5 text-xs" onClick={editContent}>본문 수정</button>
-                  <button type="button" className="btn-quiet h-8 px-2.5 text-xs" onClick={startNewDocument}>새 문서</button>
-                </>}
+                {result && <button type="button" className="btn-quiet h-8 px-2.5 text-xs" onClick={startNewDocument}>새 문서</button>}
               </div>
             </div>
-            {result ? (
-              <pre id="document-content" tabIndex={0} aria-label="점검된 문서 본문" className="field min-h-40 max-h-[60dvh] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words border-line-strong bg-panel font-mono text-sm leading-7 text-ink xl:max-h-none xl:min-h-0">
-                <HighlightedDocument content={content} highlights={highlights} selectedStart={selectedStart} onSelect={selectHighlight} />
-              </pre>
-            ) : (
-              <textarea id="document-content" name="content" value={content} onChange={onContentChange} onKeyDown={onContentKeyDown} readOnly={checking} aria-busy={checking} aria-describedby={error ? "check-error check-hint" : "check-hint"} className="field min-h-[30rem] min-w-0 flex-1 resize-y border-line-strong bg-panel font-mono text-sm leading-7 shadow-sm xl:min-h-0" placeholder={"# 문서 제목\n\n본문을 붙여 넣으면 바로 점검합니다…"} maxLength={1_000_000} />
-            )}
+            {/* 점검 뒤에도 입력칸을 바꾸지 않는다. 표시는 같은 글꼴·여백·줄바꿈의 뒤판에 그리고
+                입력칸 글자를 투명하게 해 겹쳐 보인다 — 강조 보기로 바꾸면 고치려면 "본문 수정"을
+                눌러 결과를 버려야 했다. */}
+            <div className={`relative flex min-w-0 flex-col ${result ? "" : "flex-1"} xl:min-h-0 xl:flex-1`}>
+              {result && <div ref={backdropRef} aria-hidden="true" className={`${DOCUMENT_TEXT_CLASS} pointer-events-none absolute inset-0 overflow-hidden border-transparent bg-panel text-ink`}>
+                <HighlightedDocument content={content} highlights={highlights} selectedStart={selectedStart} />
+              </div>}
+              <textarea
+                ref={textareaRef}
+                id="document-content"
+                name="content"
+                value={content}
+                onChange={onContentChange}
+                onKeyDown={onContentKeyDown}
+                onBlur={onContentBlur}
+                onScroll={syncBackdrop}
+                onClick={selectAtCaret}
+                onKeyUp={(event) => { if (event.key.startsWith("Arrow")) selectAtCaret(); }}
+                aria-busy={checking}
+                aria-describedby={error ? "check-error check-hint" : "check-hint"}
+                spellCheck={false}
+                className={`${DOCUMENT_TEXT_CLASS} relative border-line-strong shadow-sm ${result
+                  ? "max-h-[60dvh] min-h-40 resize-none bg-transparent text-transparent caret-ink [field-sizing:content] selection:bg-brand/25 selection:text-transparent xl:max-h-none xl:min-h-0 xl:flex-1 xl:[field-sizing:fixed]"
+                  : "min-h-[30rem] flex-1 resize-y bg-panel text-ink xl:min-h-0"}`}
+                placeholder={"# 문서 제목\n\n본문을 붙여 넣으면 바로 점검합니다…"}
+                maxLength={1_000_000}
+              />
+            </div>
             {error && <p id="check-error" role="alert" className="mt-2 rounded-lg border border-danger/35 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
             {!result && <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-              <span id="check-hint" className="text-xs text-ink-3">붙여 넣으면 바로 점검합니다. 직접 입력했다면 <kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">Ctrl</kbd>/<kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">⌘</kbd>+<kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">Enter</kbd> 또는 버튼을 누르세요.</span>
+              <span id="check-hint" className="text-xs text-ink-3">붙여 넣거나 입력을 멈추면 바로 점검합니다. 바로 점검하려면 <kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">Ctrl</kbd>/<kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">⌘</kbd>+<kbd className="rounded border border-line bg-panel px-1 font-sans text-[11px]">Enter</kbd> 또는 버튼을 누르세요.</span>
               <button type="submit" className="btn-primary shrink-0" disabled={checking}>{checking ? "점검 중…" : "문서 점검"}</button>
             </div>}
+            {result && <p id="check-hint" className="mt-2 text-xs text-ink-3">표시된 표기를 누르면 결과에서 찾아 줍니다. 다시 붙여 넣거나 고치면 그 자리에서 다시 점검합니다.</p>}
           </form>
 
           <aside aria-label="문서 점검 결과" className={`flex min-h-[20rem] min-w-0 flex-col rounded-xl border border-line bg-panel p-3 shadow-sm xl:h-[calc(100dvh-8.5rem)] xl:min-h-[36rem] ${result ? "h-[min(65dvh,40rem)]" : ""}`}>
@@ -495,10 +620,10 @@ function RefinementStatus({ refinement, droppedCount, showDropped, onToggleDropp
 }) {
   if (!refinement) return null;
   if (refinement.status === "running") {
-    return <p role="status" className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand motion-reduce:animate-none" />AI가 일반어를 거르는 중… 규칙 결과를 먼저 보여 줍니다.</p>;
+    return <p role="status" className="mt-1 flex items-center gap-1.5 text-xs text-ink-3"><span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand motion-reduce:animate-none" />{refinement.items.length ? "AI가 새 후보를 거르는 중…" : "AI가 일반어를 거르는 중… 규칙 결과를 먼저 보여 줍니다."}</p>;
   }
   if (refinement.status === "failed") {
-    return <p role="status" className="mt-1 text-xs text-ink-3">AI 정제를 마치지 못해 규칙 결과만 표시합니다. {refinement.message}</p>;
+    return <p role="status" className="mt-1 text-xs text-ink-3">AI 정제를 마치지 못해 {refinement.items.length ? "새 후보는 " : ""}규칙 결과만 표시합니다. {refinement.message}</p>;
   }
   return (
     <p role="status" className="mt-1 text-xs text-ink-3">
@@ -513,7 +638,7 @@ function RefinementStatus({ refinement, droppedCount, showDropped, onToggleDropp
  * 위치(span)는 1차 결과 그대로 쓴다 — 2차 응답은 표기만 돌려준다.
  */
 function applyRefinement(result: ValidationResult, refinement: Refinement | null): ValidationResult {
-  if (refinement?.status !== "done") return result;
+  if (!refinement?.items.length) return result;
   const dropped = new Set<string>();
   const reasons = new Map<string, string>();
   for (const item of refinement.items) {
@@ -636,32 +761,37 @@ function kindBadgeClass(kind: DisplayKind) {
   return "bg-brand-soft text-brand";
 }
 
+// 입력칸과 뒤판이 글자 하나까지 같은 자리에 놓여야 한다. 글꼴·여백·줄바꿈·스크롤바 자리를 여기 한 곳에 둔다.
+const DOCUMENT_TEXT_CLASS = "field w-full min-w-0 overflow-y-scroll whitespace-pre-wrap break-words p-3 font-mono text-sm leading-7";
+
+// 뒤판의 표시는 글자 폭을 바꾸면 안 된다(굵기·좌우 여백 금지). 색과 밑줄(box-shadow)만 쓴다.
 function markClass(kind: DisplayKind, selected: boolean) {
   const color = kind === "error"
-    ? "border-danger bg-danger-soft text-danger"
+    ? "bg-danger-soft text-danger shadow-[inset_0_-2px_0_rgb(var(--danger))]"
     : kind === "warning"
-      ? "border-warn bg-warn-soft text-warn"
+      ? "bg-warn-soft text-warn shadow-[inset_0_-2px_0_rgb(var(--warn))]"
       : kind === "unregistered"
-        ? "border-warn bg-warn/25 text-ink"
-        : "border-brand bg-brand/20 text-ink";
-  return `inline rounded-sm border-b-2 px-0.5 font-mono font-semibold whitespace-pre-wrap hover:brightness-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${color} ${selected ? "ring-2 ring-brand ring-offset-1" : ""}`;
+        ? "bg-warn/25 text-ink shadow-[inset_0_-2px_0_rgb(var(--warn))]"
+        : "bg-brand/20 text-ink shadow-[inset_0_-2px_0_rgb(var(--brand))]";
+  return `rounded-sm ${color} ${selected ? "outline outline-2 outline-brand" : ""}`;
 }
 
-function HighlightedDocument({ content, highlights, selectedStart, onSelect }: {
+function HighlightedDocument({ content, highlights, selectedStart }: {
   content: string;
   highlights: DisplayHighlight[];
   selectedStart: number | null;
-  onSelect: (highlight: DisplayHighlight) => void;
 }) {
   const pieces: ReactNode[] = [];
   let cursor = 0;
   for (const highlight of highlights) {
     const { start, end } = highlight.span;
     if (start > cursor) pieces.push(content.slice(cursor, start));
-    pieces.push(<button key={markId(start, end)} id={markId(start, end)} type="button" onClick={() => onSelect(highlight)} aria-label={`${highlight.matchedText}, ${KIND_LABEL[highlight.displayKind]}, 결과에서 보기`} className={markClass(highlight.displayKind, selectedStart === start)}>{content.slice(start, end)}</button>);
+    pieces.push(<mark key={markId(start, end)} id={markId(start, end)} className={markClass(highlight.displayKind, selectedStart === start)}>{content.slice(start, end)}</mark>);
     cursor = end;
   }
   if (cursor < content.length) pieces.push(content.slice(cursor));
+  // 마지막 줄바꿈 뒤의 빈 줄은 입력칸에는 높이가 있지만 뒤판에서는 사라져 스크롤 끝이 어긋난다.
+  pieces.push(" ");
   return <>{pieces}</>;
 }
 

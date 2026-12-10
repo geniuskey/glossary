@@ -25,7 +25,8 @@ export default async function WikiDetailPage({ params }: { params: Promise<{ slu
   }
 
   return (
-    <AppShell user={user} title={page.title} current="wiki" roomy>
+    // 윗줄에도 문서 제목을 두면 바로 아래 큰 제목과 같은 글자가 두 번 보인다. 윗줄은 어느 영역인지만 말한다.
+    <AppShell user={user} title="위키 문서" current="wiki" roomy>
       <article className="animate-fade-up">
         <header className="border-b border-line pb-5">
           <div className="flex flex-wrap items-start justify-between gap-3">

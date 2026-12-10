@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { cx } from "@/lib/ui/format";
 import { LogoutButton } from "./logout-button";
+import { DensityToggle } from "./density-toggle";
 import { ThemeToggle } from "./theme-toggle";
 
 const ROLE_LABEL: Record<CurrentUser["role"], string> = { admin: "관리자", editor: "편집자", viewer: "뷰어" };
@@ -98,7 +99,8 @@ export function AccountMenu({
         onKeyDown={(event) => {
           if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
-          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+          // 밀도 선택(menuitemradio)도 화살표로 닿아야 한다.
+          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'));
           const index = items.indexOf(document.activeElement as HTMLElement);
           const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
             : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
@@ -136,6 +138,10 @@ export function AccountMenu({
         <div className="flex items-center justify-between gap-2 px-2 py-1">
           <span className="text-xs text-ink-3">화면 테마</span>
           <ThemeToggle alwaysShowLabel menuItem />
+        </div>
+        <div className="flex items-center justify-between gap-2 px-2 py-1">
+          <span className="text-xs text-ink-3">정보 밀도</span>
+          <DensityToggle menuItem />
         </div>
         <LogoutButton alwaysShowLabel menuItem />
       </div>

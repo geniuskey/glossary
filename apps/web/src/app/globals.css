@@ -11,6 +11,14 @@
    테마는 세 상태다 — data-theme="light" | data-theme="dark" | (없음: 시스템).
    그래서 다크 값은 두 번 쓴다: 시스템 다크(명시 light가 아닐 때)와 명시 dark.
 --------------------------------------------------------------------------- */
+/* 정보 밀도. tailwind.config.ts의 작은 간격이 이 값을 곱한다. 촘촘은 여백을 약 1/5 줄인다. */
+:root {
+  --density: 1;
+}
+:root[data-density="compact"] {
+  --density: 0.8;
+}
+
 :root {
   --paper: 247 248 250;
   --panel: 255 255 255;

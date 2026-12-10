@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { users } from "@glossary/db";
 import { AppShell } from "@/components/app-shell";
+import { DensityToggle } from "@/components/density-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { ssoErrorMessage } from "@/lib/auth/sso/errors";
@@ -71,11 +72,15 @@ export default async function SettingsPage({
         <section className="card flex flex-col p-5" aria-labelledby="appearance-heading">
           <h2 id="appearance-heading" className="font-semibold text-ink text-balance">화면</h2>
           <p className="mt-1 text-sm leading-6 text-ink-2">
-            시스템 설정을 따르거나 밝은 화면과 어두운 화면을 직접 선택할 수 있습니다.
+            시스템 설정을 따르거나 밝은 화면과 어두운 화면을 직접 선택할 수 있습니다. 촘촘하게 하면 여백을 줄여 한 화면에 더 많이 보여 줍니다.
           </p>
           <div className="mt-auto flex items-center justify-between border-t border-line pt-4">
             <span className="text-xs font-medium text-ink-3">색상 테마</span>
             <ThemeToggle alwaysShowLabel />
+          </div>
+          <div className="flex items-center justify-between pt-3">
+            <span className="text-xs font-medium text-ink-3">정보 밀도</span>
+            <DensityToggle />
           </div>
         </section>
       </div>

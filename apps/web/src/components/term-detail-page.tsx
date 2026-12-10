@@ -167,7 +167,8 @@ export async function TermDetailPage({
       : "/graph";
 
   return (
-    <AppShell user={user} title={displayName(term)}>
+    // 위키 문서와 같은 이유로 윗줄에는 용어 이름 대신 영역 이름을 둔다(이름은 바로 아래 카드에 크게 있다).
+    <AppShell user={user} title="용어">
       <nav aria-label="현재 위치" className="mb-5 text-xs text-ink-3">
         <Link href="/sheet" className="link">
           시트

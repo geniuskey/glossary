@@ -62,7 +62,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // effect로 미루면 밝은 화면이 한 프레임 번쩍인다(브라우저는 HTML을 파싱하는
 // 도중 이 스크립트를 동기 실행한다). 값이 없으면 아무것도 하지 않고 시스템
 // 설정(prefers-color-scheme)을 그대로 따른다.
-const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("glossary.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+// 정보 밀도(density-toggle.tsx)도 같은 이유로 여기서 건다 — 늦게 걸면 화면 전체가 한 번 줄어든다.
+const THEME_SCRIPT = `(function(){try{var d=document.documentElement,t=localStorage.getItem("glossary.theme");if(t==="dark"||t==="light")d.setAttribute("data-theme",t);if(localStorage.getItem("glossary.density")==="compact")d.setAttribute("data-density","compact")}catch(e){}})()`;
 
 // 대표 색은 body로 포털되는 팝오버까지 닿아야 해서 셸이 아니라 <html>에 건다.
 // connection()이 없으면 빌드가 정적 화면(소개·도움말)을 사전 렌더링하면서 DB에

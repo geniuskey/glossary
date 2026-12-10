@@ -5,11 +5,18 @@ import type { Config } from "tailwindcss";
 // 구조적으로 불가능해지기 때문이다(alpha 채널을 쓰려고 `<alpha-value>` 형식으로 둔다).
 const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 
+// 정보 밀도(보통/촘촘). 여백·간격·컨트롤 높이에 쓰는 작은 간격(0.5~12, 3rem까지)만 --density를
+// 곱한다. 큰 값(사이드바·메뉴 폭 같은 레이아웃 폭)과 글자 크기는 그대로 두어야 촘촘하게 해도
+// 글자가 작아지거나 칸이 좁아져 잘리지 않는다. --density는 globals.css가 data-density로 정한다.
+const DENSITY_SCALED_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const spacing = Object.fromEntries(DENSITY_SCALED_STEPS.map((step) => [String(step), `calc(${step * 0.25}rem * var(--density, 1))`]));
+
 export default {
   content: ["./src/**/*.{ts,tsx}"],
   darkMode: ["class", '[data-theme="dark"]'],
   theme: {
     extend: {
+      spacing,
       colors: {
         paper: token("paper"),
         panel: { DEFAULT: token("panel"), 2: token("panel-2") },
