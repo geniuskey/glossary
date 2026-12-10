@@ -26,12 +26,16 @@ curl -s \
       "slug": "auto-exposure",
       "text": "AE",
       "kind": "abbreviation",
-      "replacement": null
+      "replacement": null,
+      "caseSensitive": true
     }
   ],
   "total": 1
 }
 ```
+
+`caseSensitive`가 true인 표기는 대소문자까지 같아야 매칭한다. `AE`는 `ae`를 잡지 않고,
+구분자만 다른 `A-E`는 잡는다.
 
 클라이언트가 사전을 내려받아 로컬에서 검사할 때는 `@glossary/engine`의
 `compileLexicon`과 `validateDocument`를 사용할 수 있다. 같은 `lexiconVersion`을

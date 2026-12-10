@@ -301,6 +301,7 @@ export const openApiSpec = {
             type: ["object", "null"],
             properties: { text: { type: "string" }, slug: { type: "string" } },
           },
+          caseSensitive: { type: "boolean", description: "true면 대소문자까지 같아야 매칭한다." },
         },
       },
       ValidationFinding: {

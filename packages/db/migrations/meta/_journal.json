@@ -484,6 +484,13 @@
       "when": 1796691831566,
       "tag": "0068_user_daily_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796910962605,
+      "tag": "0069_fold_final_sigma",
+      "breakpoints": true
     }
   ]
 }

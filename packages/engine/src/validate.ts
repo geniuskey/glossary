@@ -1,4 +1,4 @@
-import { normalizeSurface } from "./normalize.js";
+import { caseSensitiveKey, foldCase, normalizeSurface } from "./normalize.js";
 
 export type SurfaceKind =
   | "canonical"
@@ -18,6 +18,8 @@ export interface LexiconEntry {
   kind: SurfaceKind;
   /** The preferred spelling to suggest for discouraged/forbidden surfaces. */
   replacement?: { text: string; slug?: string } | null;
+  /** 대소문자까지 같아야 매칭한다. "IT"가 문장 속 "it"을 잡지 않게 한다. */
+  caseSensitive?: boolean;
 }
 
 export interface ValidationCandidate {
@@ -80,6 +82,8 @@ export interface ValidateOptions {
 interface CompiledEntry extends LexiconEntry {
   normLoose: string;
   pattern: readonly string[];
+  /** caseSensitive 표기만 갖는다. 문서 쪽 원문 구간의 caseSensitiveKey와 비교한다. */
+  caseKey?: string;
 }
 
 interface TrieNode {
@@ -126,10 +130,20 @@ const SURFACE_PRIORITY: Record<SurfaceKind, number> = {
   alias: 5,
 };
 
+// 겹쳐 붙는 조사("에서는", "으로부터", "와의")는 목록에 따로 넣지 않고 이어 읽는다.
 const KOREAN_PARTICLES = [
-  "으로", "에서", "부터", "까지", "에게", "처럼", "보다", "마다", "조차", "만큼",
-  "은", "는", "이", "가", "을", "를", "의", "에", "로", "와", "과", "도", "만",
+  // 격조사
+  "이", "가", "께서", "을", "를", "의", "에", "께", "에게", "한테", "에서", "에게서", "한테서",
+  "로", "으로", "로서", "으로서", "로써", "으로써", "와", "과", "랑", "이랑", "하고",
+  "보다", "처럼", "같이", "만큼",
+  // 보조사
+  "은", "는", "도", "만", "부터", "까지", "마다", "조차", "마저", "밖에", "뿐", "대로",
+  "나", "이나", "든지", "이든지", "라도", "이라도", "야", "이야", "요",
+  // 서술격 조사 '이다'의 활용형
+  "이다", "이며", "이고", "이면", "이라", "이라고", "이라는", "이란", "란", "라고", "라는",
+  "이지만", "이므로", "인", "임", "입니다", "이에요", "예요", "이었다", "였다", "이던", "이었던", "였던",
 ];
+const MAX_KOREAN_PARTICLES = 3;
 
 const WORD_CHAR = /^[\p{Letter}\p{Number}]$/u;
 function isWordChar(value: string | undefined): boolean {
@@ -173,8 +187,16 @@ function nextCodePoint(text: string, offset: number): string | undefined {
   return point === undefined ? undefined : String.fromCodePoint(point);
 }
 
-function hasAllowedKoreanParticle(text: string, offset: number): boolean {
-  return KOREAN_PARTICLES.some((particle) => text.startsWith(particle, offset));
+// 조사를 다 읽은 자리가 단어 경계여야 받는다. 첫 글자가 조사로 시작하는지만 보면
+// "전기도금"이 "전기"+"도", "데이터과학"이 "데이터"+"과"로 통과해 다른 낱말 안에서
+// 용어를 찾아냈다. 같은 조사를 연달아 읽지 않는 것은 "바나나"를 "바"+"나"+"나"로
+// 읽지 않기 위해서다.
+function endsWithKoreanParticles(text: string, offset: number, count = 0, previous?: string): boolean {
+  if (count > 0 && !joinsWord(previousCodePoint(text, offset), nextCodePoint(text, offset))) return true;
+  if (count === MAX_KOREAN_PARTICLES) return false;
+  return KOREAN_PARTICLES.some((particle) => particle !== previous
+    && text.startsWith(particle, offset)
+    && endsWithKoreanParticles(text, offset + particle.length, count + 1, particle));
 }
 
 function passesBoundary(text: string, start: number, end: number): boolean {
@@ -183,7 +205,7 @@ function passesBoundary(text: string, start: number, end: number): boolean {
 
   // Korean particles are intentionally accepted after a matched term. This lets
   // "이미지센서의" and "AE는" validate without accepting a longer unknown word.
-  return hasAllowedKoreanParticle(text, end);
+  return endsWithKoreanParticles(text, end);
 }
 
 function mergeRanges(ranges: SourceRange[]): SourceRange[] {
@@ -279,7 +301,7 @@ function projectDocument(document: string, excluded: readonly SourceRange[]): Ar
     if (blocked) projected.push(null);
     blocked = false;
 
-    const normalized = original.normalize("NFKC").toLowerCase();
+    const normalized = foldCase(original.normalize("NFKC"));
     for (const point of Array.from(normalized)) {
       // Match the same separator policy as normalizeSurface, while retaining
       // the source span of every emitted character.
@@ -337,7 +359,12 @@ export function compileLexicon(entries: readonly LexiconEntry[], version?: strin
     const key = `${entry.termId}\u0000${entry.kind}\u0000${normalized}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    compiledEntries.push({ ...entry, normLoose: normalized, pattern: Array.from(normalized) });
+    compiledEntries.push({
+      ...entry,
+      normLoose: normalized,
+      pattern: Array.from(normalized),
+      ...(entry.caseSensitive ? { caseKey: caseSensitiveKey(entry.text) } : {}),
+    });
   }
 
   return {
@@ -369,6 +396,7 @@ function rawMatches(document: string, lexicon: CompiledLexicon, excluded: readon
       if (!startItem || startIndex < 0) continue;
       const start = startItem.start;
       const end = item.end;
+      if (entry.caseKey !== undefined && caseSensitiveKey(document.slice(start, end)) !== entry.caseKey) continue;
       if (passesBoundary(document, start, end)) {
         matches.push({ entryIndexes: [entryIndex], start, end, patternLength: entry.pattern.length });
       }

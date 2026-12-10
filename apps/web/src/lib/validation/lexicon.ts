@@ -25,6 +25,7 @@ export async function loadLexiconSnapshot(): Promise<LexiconSnapshot> {
       surfaceId: termSurfaces.id,
       text: termSurfaces.text,
       kind: termSurfaces.kind,
+      caseSensitive: termSurfaces.caseSensitive,
     })
     .from(termSurfaces)
     .innerJoin(terms, eq(termSurfaces.termId, terms.id))
@@ -46,6 +47,7 @@ export async function loadLexiconSnapshot(): Promise<LexiconSnapshot> {
     replacement: row.kind === "discouraged" || row.kind === "forbidden"
       ? canonicalByTerm.get(row.termId) ?? null
       : null,
+    caseSensitive: row.caseSensitive,
   }));
   const version = `sha256:${createHash("sha256").update(JSON.stringify(rows)).digest("hex")}`;
 

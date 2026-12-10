@@ -42,7 +42,7 @@ DB에 `norm_loose`를 저장할 때 쓴 함수와 검증 시 문서를 정규화
 
 ## 정규화 절차
 
-`NFKC → CamelCase 분해 → 소문자 → 구분자 처리 두 갈래`
+`NFKC → CamelCase 분해 → 소문자(어말 시그마 ς는 σ로) → 구분자 처리 두 갈래`
 
 ```ts
 normalizeSurface("Auto Exposure")  // { loose: "autoexposure", space: "auto exposure" }

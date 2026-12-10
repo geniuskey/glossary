@@ -40,6 +40,51 @@ describe("validateDocument", () => {
     expect(result.findings).toHaveLength(0);
   });
 
+  describe("한국어 조사 뒤 경계", () => {
+    const matchedIn = (document: string, text: string) =>
+      validateDocument(document, [{ termId: "t", slug: "t", text, kind: "canonical" }], { extractUnregistered: false, includeHighlights: true })
+        .highlights!.map((highlight) => highlight.text);
+
+    test("조사처럼 시작하는 더 긴 낱말 안에서는 용어를 찾지 않는다", () => {
+      expect(matchedIn("전기도금 공정", "전기")).toEqual([]);
+      expect(matchedIn("데이터과학 팀", "데이터")).toEqual([]);
+      expect(matchedIn("전기의자", "전기")).toEqual([]);
+      expect(matchedIn("바나나", "바")).toEqual([]);
+    });
+
+    test("겹친 조사와 '이다' 활용형은 받는다", () => {
+      expect(matchedIn("전기도 끊겼다", "전기")).toEqual(["전기"]);
+      expect(matchedIn("데이터에서는 보이지 않는다", "데이터")).toEqual(["데이터"]);
+      expect(matchedIn("센서로부터, 센서와의 거리", "센서")).toEqual(["센서", "센서"]);
+      expect(matchedIn("AE란 무엇인가", "AE")).toEqual(["AE"]);
+      expect(matchedIn("핵심 부품은 이미지센서이며 렌즈가 아니다.", "이미지센서")).toEqual(["이미지센서"]);
+      expect(matchedIn("칩입니다.", "칩")).toEqual(["칩"]);
+    });
+  });
+
+  describe("대소문자 구분 표기", () => {
+    const itSurface: LexiconEntry = { termId: "it", slug: "it", text: "IT", kind: "forbidden", caseSensitive: true };
+    const findings = (document: string, entries: LexiconEntry[] = [itSurface]) =>
+      validateDocument(document, entries, { extractUnregistered: false }).findings.map((finding) => finding.text);
+
+    test("대소문자가 다르면 매칭하지 않는다", () => {
+      expect(findings("it is fine")).toEqual([]);
+      expect(findings("It works.")).toEqual([]);
+      expect(findings("IT 부서와 I-T 표기")).toEqual(["IT", "I-T"]);
+    });
+
+    test("구분하지 않는 표기는 그대로 대소문자를 무시한다", () => {
+      expect(findings("it is fine", [{ ...itSurface, caseSensitive: false }])).toEqual(["it"]);
+      expect(findings("it is fine", [{ ...itSurface, caseSensitive: undefined }])).toEqual(["it"]);
+    });
+
+    test("같은 키의 다른 용어가 구분하지 않으면 그 용어로 매칭한다", () => {
+      const result = validateDocument("it", [itSurface, { termId: "other", slug: "other", text: "it", kind: "canonical" }], { extractUnregistered: false, includeHighlights: true });
+      expect(result.findings).toEqual([]);
+      expect(result.highlights).toEqual([expect.objectContaining({ text: "it", termId: "other" })]);
+    });
+  });
+
   test("Markdown 코드·URL·front matter는 검사하지 않는다", () => {
     const document = [
       "---",
@@ -134,5 +179,18 @@ describe("중국어·일본어 문서", () => {
 
   test("중국어 문장 속 영문 단어는 원어 병기 후보다", () => {
     expect(candidates("使用sensor获取数据")).toEqual(["sensor"]);
+  });
+});
+
+// DB에 저장하는 표기 키(normalizeSurface)와 문서 쪽 투영이 갈라지면 매칭이 에러 없이
+// 0건이 된다. 표기를 그대로 문서로 넣었을 때 표기 전체가 잡히는지로 두 쪽을 맞춰 본다.
+describe("표기 정규화와 문서 투영의 일치", () => {
+  test.each([
+    "Auto Exposure", "MIPI Rx", "IMX999", "이미지 센서", "ＡＥ",
+    "イメージ・センサー", "ﾃﾞｼﾞﾀﾙｹﾞｲﾝ", "图像 传感器", "𠮷野",
+    "ΔΣ ADC", "ΣΔ", "ΣΔ-ADC", "δς", "İSO", "ẞ",
+  ])("%s", (text) => {
+    const result = validateDocument(text, [{ termId: "t", slug: "t", text, kind: "forbidden" }], { format: "plain", extractUnregistered: false });
+    expect(result.findings).toEqual([expect.objectContaining({ start: 0, end: text.length })]);
   });
 });
