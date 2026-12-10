@@ -297,6 +297,7 @@ BACKUP_DATABASE_URL='postgres://glossary:...@localhost:5434/glossary' \
 
 macOS에서는 launchd 작업으로 등록한다. 루트 `.env`의 `DATABASE_URL`을 읽어 매일 03:45에
 `~/Backups/glossary`로 백업하고, 30일이 지난 파일은 지우며, 실패하면 macOS 알림을 띄운다.
+일요일에는 방금 뜬 dump로 복구 리허설(아래)까지 돈다. `FORCE_DRILL=1`이면 요일과 관계없이 돈다.
 
 ```bash
 bash scripts/macos/install-backup.sh                      # 등록(다시 실행하면 갱신)
@@ -306,8 +307,20 @@ tail ~/Library/Logs/glossary/backup.log
 
 백업이 서버와 같은 디스크에 있으면 잘못된 마이그레이션이나 실수로 지운 데이터는
 되살릴 수 있지만 디스크 고장은 막지 못한다. `~/Backups/glossary`를 다른 장치로도 복사한다.
-`scripts/restore.sh --rehearse`는 Compose 전용이므로 호스트 모드의 복구 리허설은
-`createdb` 후 `pg_restore --dbname`으로 별도 DB에 직접 한다.
+
+`scripts/restore.sh --rehearse`는 Compose 전용이다. 호스트 모드는 `scripts/restore-drill.sh`로
+별도 DB(`glossary_restore_drill`)에 실제 복구하고, 운영 DB와 테이블 구성·마이그레이션 수·
+건수를 대조한 뒤 리허설 DB를 지운다. 운영 DB에는 읽기 전용으로 건수만 센다.
+
+```bash
+DRILL_ADMIN_URL="postgres://$(id -un)@localhost:5434/postgres" \
+  DRILL_SOURCE_URL='postgres://glossary:...@localhost:5434/glossary' \
+  bash scripts/restore-drill.sh ~/Backups/glossary/glossary-YYYYMMDD-HHMMSS.dump
+```
+
+`DRILL_ADMIN_URL`은 DB와 확장을 만들 수 있는 계정이어야 한다(앱 계정은 보통 CREATEDB가
+없다). `pg_restore --list`만으로는 부족하다. 앞부분만 남고 잘린 dump도 목차는 읽혀
+`--list`를 통과하고, 실제 복구에서야 `end of file`로 실패한다.
 
 ## 복구
 

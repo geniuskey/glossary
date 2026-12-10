@@ -29,4 +29,15 @@ BACKUP_DATABASE_URL="$url" bash scripts/backup.sh || fail "pg_dump 또는 dump �
 
 # 성공한 뒤에만 지운다. 실패가 이어지는 동안 오래된 백업까지 사라지면 남는 것이 없다.
 find "$BACKUP_DIR" -name 'glossary-*.dump' -mtime +"$KEEP_DAYS" -delete
+
+# 일요일마다 방금 뜬 dump를 실제로 복구해 본다. 앞부분만 남고 잘린 dump도 목차는 읽혀
+# `pg_restore --list`를 통과했다(2026-12-10 실측) — 복구해 봐야만 드러난다.
+# Homebrew Postgres는 설치한 macOS 사용자가 슈퍼유저라 리허설 DB와 확장을 만들 수 있다.
+if [ "$(date +%u)" = "7" ] || [ "${FORCE_DRILL:-}" = "1" ]; then
+  hostport="${url#*@}"; hostport="${hostport%%/*}"
+  latest="$(ls -t "$BACKUP_DIR"/glossary-*.dump | head -n 1)"
+  echo "[$(date '+%F %T')] restore drill: $latest"
+  DRILL_ADMIN_URL="${DRILL_ADMIN_URL:-postgres://$(id -un)@${hostport}/postgres}" \
+    DRILL_SOURCE_URL="$url" bash scripts/restore-drill.sh "$latest" || fail "복구 리허설 실패"
+fi
 echo "[$(date '+%F %T')] backup done"
