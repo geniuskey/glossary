@@ -16,6 +16,7 @@ test("기본 메뉴 순서는 핵심 작업에서 관리 도구로 이어진다"
   expect(DEFAULT_WORKSPACE_MENU_ORDER).toEqual([
     "sheet",
     "contribute",
+    "leaderboard",
     "field-completion",
     "check",
     "classifications",

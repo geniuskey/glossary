@@ -13,10 +13,13 @@ export function AccountMenu({
   user,
   current,
   placement = "sidebar",
+  profileHref,
 }: {
   user: CurrentUser;
   current?: string;
   placement?: "sidebar" | "topbar";
+  /** 리더보드 메뉴를 끈 설치에서는 프로필도 열리지 않으므로 셸이 넘길 때만 그린다. */
+  profileHref?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -108,6 +111,11 @@ export function AccountMenu({
             : "right-0 top-full mt-2",
         )}
       >
+        {profileHref && (
+          <AccountLink href={profileHref} label="내 레벨" hint="경험치 · 활동" active={false} onSelect={() => setOpen(false)}>
+            <TrophyIcon />
+          </AccountLink>
+        )}
         <AccountLink href="/settings" label="설정" hint="계정 · 화면" active={current === "settings"} onSelect={() => setOpen(false)}>
           <SettingsIcon />
         </AccountLink>
@@ -181,6 +189,15 @@ function SettingsIcon() {
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <circle cx="8" cy="8" r="2.25" />
       <path d="M6.9 1.8h2.2l.45 1.55c.4.16.78.38 1.12.65l1.57-.4 1.1 1.9-1.12 1.17c.03.22.05.44.05.66s-.02.44-.05.66l1.12 1.17-1.1 1.9-1.57-.4c-.34.27-.72.49-1.12.65L9.1 12.85H6.9l-.45-1.54a5 5 0 0 1-1.12-.65l-1.57.4-1.1-1.9 1.12-1.17a4.7 4.7 0 0 1 0-1.32L2.66 5.5l1.1-1.9 1.57.4c.34-.27.72-.49 1.12-.65z" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function TrophyIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M4.75 2.5h6.5v3.25a3.25 3.25 0 0 1-6.5 0V2.5Z" strokeLinejoin="round" />
+      <path d="M4.75 3.75H2.5v.75a2.25 2.25 0 0 0 2.4 2.25M11.25 3.75h2.25v.75a2.25 2.25 0 0 1-2.4 2.25M8 9v2.5m-2.5 2h5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

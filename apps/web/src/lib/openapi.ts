@@ -870,6 +870,8 @@ export const openApiSpec = {
                 type: "object",
                 required: [
                   "contribute",
+                  "leaderboard",
+                  "check",
                   "field-completion",
                   "sheet",
                   "classifications",
@@ -884,6 +886,8 @@ export const openApiSpec = {
                 additionalProperties: false,
                 properties: {
                   contribute: { type: "boolean" },
+                  leaderboard: { type: "boolean" },
+                  check: { type: "boolean" },
                   "field-completion": { type: "boolean" },
                   sheet: { type: "boolean", const: true },
                   classifications: { type: "boolean" },

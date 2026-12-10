@@ -10,10 +10,11 @@ import { NotificationMenu } from "./notification-menu";
 import { CollapsibleSidebar } from "./collapsible-sidebar";
 import { SearchBox } from "./search-box";
 
-export type NavKey = "contribute" | "check" | "field-completion" | "sheet" | "classifications" | "graph" | "chat" | "meetings" | "wiki" | "api" | "import" | "statistics" | "settings" | "admin";
+export type NavKey = "contribute" | "leaderboard" | "check" | "field-completion" | "sheet" | "classifications" | "graph" | "chat" | "meetings" | "wiki" | "api" | "import" | "statistics" | "settings" | "admin";
 
 export const APP_NAV_ITEMS: Array<{ key: NavKey; href: string; label: string; hint: string; icon: ReactNode; adminOnly?: true; editorOnly?: true; alwaysOn?: true }> = [
   { key: "contribute", href: "/contribute", label: "함께 정리", hint: "용어별로 채우기", icon: <IconContribute />, editorOnly: true },
+  { key: "leaderboard", href: "/leaderboard", label: "리더보드", hint: "경험치 · 티어", icon: <IconTrophy /> },
   { key: "check", href: "/check", label: "문서 점검", hint: "미등록 후보", icon: <IconCheck />, editorOnly: true },
   { key: "field-completion", href: "/contribute/fields", label: "항목별 보완", hint: "빈 항목만 모아 채우기", icon: <IconFields />, editorOnly: true },
   { key: "sheet", href: "/sheet", label: "시트", hint: "표 편집", icon: <IconGrid />, alwaysOn: true },
@@ -29,7 +30,7 @@ export const APP_NAV_ITEMS: Array<{ key: NavKey; href: string; label: string; hi
 
 export const APP_NAV_GROUPS = [
   { label: "찾고 이해하기", keys: ["sheet", "graph", "wiki", "chat"] },
-  { label: "함께 다듬기", keys: ["contribute", "check", "field-completion", "classifications", "meetings"] },
+  { label: "함께 다듬기", keys: ["contribute", "leaderboard", "check", "field-completion", "classifications", "meetings"] },
   { label: "운영·연동", keys: ["import", "api", "statistics"] },
 ] as const;
 
@@ -167,7 +168,7 @@ export async function AppShell({
                 <span className="hidden sm:inline">용어 추가</span>
               </Link>}
               {user && <NotificationMenu />}
-              {user && <AccountMenu user={user} current={current} placement="topbar" />}
+              {user && <AccountMenu user={user} current={current} placement="topbar" profileHref={menuSettings.leaderboard ? `/u/${user.id}` : undefined} />}
             </div>
           </div>
         </header>
@@ -275,6 +276,15 @@ function IconClassification() {
       <rect x="10.25" y="2" width="4" height="4" rx="1" />
       <rect x="6" y="10" width="4" height="4" rx="1" />
       <path d="M3.75 6v1.25H8m4.25-1.25v1.25H8M8 7.25V10" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconTrophy() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+      <path d="M4.75 2.5h6.5v3.25a3.25 3.25 0 0 1-6.5 0V2.5Z" strokeLinejoin="round" />
+      <path d="M4.75 3.75H2.5v.75a2.25 2.25 0 0 0 2.4 2.25M11.25 3.75h2.25v.75a2.25 2.25 0 0 1-2.4 2.25M8 9v2.5m-2.5 2h5M6.5 13.5l.25-2h2.5l.25 2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

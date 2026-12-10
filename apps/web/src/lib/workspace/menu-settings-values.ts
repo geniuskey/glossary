@@ -18,6 +18,7 @@ export interface WorkspaceMenuOption {
 
 export const WORKSPACE_MENU_OPTIONS: readonly WorkspaceMenuOption[] = [
   { key: "contribute", label: "함께 정리", description: "미완성 용어를 찾아 채우는 작업 공간" },
+  { key: "leaderboard", label: "리더보드", description: "기여 경험치·레벨·티어로 겨루는 월·분기·연간 순위" },
   { key: "check", label: "문서 점검", description: "문서에서 발견한 미등록 후보를 검토" },
   { key: "field-completion", label: "항목별 보완", description: "정의·분류가 비어 있는 용어를 보완" },
   { key: "sheet", label: "시트", description: "용어집의 기본 표 편집 화면", alwaysOn: true },
@@ -36,6 +37,7 @@ export const WORKSPACE_MENU_OPTIONS: readonly WorkspaceMenuOption[] = [
 export const DEFAULT_WORKSPACE_MENU_ORDER: WorkspaceMenuKey[] = [
   "sheet",
   "contribute",
+  "leaderboard",
   "field-completion",
   "check",
   "classifications",
@@ -50,6 +52,7 @@ export const DEFAULT_WORKSPACE_MENU_ORDER: WorkspaceMenuKey[] = [
 
 export const DEFAULT_WORKSPACE_MENU_SETTINGS: ResolvedWorkspaceMenuSettings = {
   contribute: true,
+  leaderboard: true,
   check: true,
   "field-completion": true,
   sheet: true,
