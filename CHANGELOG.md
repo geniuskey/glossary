@@ -34,6 +34,8 @@
 - 용어 쓰기 응답(`POST /terms`, `PATCH /terms/{idOrSlug}`, 되돌리기, 후보 등록)에 저장 뒤의
   현재 `revision`을 싣는다. 다음 수정의 `expectedRevision`으로 이 값을 쓴다 — 바뀐 것이 없는
   저장은 리비전이 그대로라 `+1`로 어림하면 409가 난다
+- 의존성을 올렸다(Next.js 16.5.0, mermaid 12.4.1, CodeMirror view 6.44.2, postgres 4.2.0,
+  undici 8.14.0, ESLint 10.16.0, Vite 8.4.1 등)
 
 ### Security
 
