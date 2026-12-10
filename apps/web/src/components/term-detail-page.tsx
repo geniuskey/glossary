@@ -408,7 +408,7 @@ export async function TermDetailPage({
         <div className="flex flex-wrap items-center gap-2 border-b border-line py-2.5 text-xs text-ink-3" aria-label="관리 정보">
           <span className="font-medium text-ink-2">관리 정보</span>
           <CompletionBadge completion={completion} />
-          <OwnerBadge ownerName={term.ownerName} mine={term.ownerId === user.id} />
+          <OwnerBadge ownerName={term.ownerName} ownerId={term.ownerId} mine={term.ownerId === user.id} />
           {/* F4: R40이 updatedAt을 TermDetail에 정식으로 추가한 이유가 "위키
               상세 페이지는 최근 수정을 보여줘야 한다"였는데, 그 화면이 지금
               한 번도 쓰지 않고 있었다. 함께 쓰는 사전에서는 "얼마나 최근 것인가"가

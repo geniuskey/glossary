@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { businessCategoryLabel, TERM_STATUS_LABEL, type BusinessCategoryLiteral, type TermStatusLiteral } from "@/lib/terms/enums";
 import { cx } from "@/lib/ui/format";
+import { userProfileHref } from "@/components/user-link";
 
 // F6/P1(query.ts의 규약): lookup 테이블은 `Record<유니온, T>`로 선언하고 `??`
 // 폴백을 두지 않는다 — 폴백이 있으면 DB enum에 값이 추가돼도 tsc가 조용히
@@ -54,7 +56,9 @@ export function TagBadges({ tags }: { tags: string[] }) {
   return <span className="flex flex-wrap gap-1">{tags.map((tag) => <span key={tag} className="chip">#{tag}</span>)}</span>;
 }
 
-export function OwnerBadge({ ownerName, mine = false }: { ownerName: string | null; mine?: boolean }) {
+export function OwnerBadge({ ownerName, ownerId, mine = false }: { ownerName: string | null; ownerId?: string | null; mine?: boolean }) {
   if (!ownerName) return <span className="chip text-ink-3">담당자 미지정</span>;
-  return <span className={cx("chip", mine && "chip-on")}>{mine ? "내 담당" : `담당 · ${ownerName}`}</span>;
+  const label = mine ? "내 담당" : `담당 · ${ownerName}`;
+  if (ownerId) return <Link href={userProfileHref(ownerId)} className={cx("chip", mine && "chip-on")}>{label}</Link>;
+  return <span className={cx("chip", mine && "chip-on")}>{label}</span>;
 }

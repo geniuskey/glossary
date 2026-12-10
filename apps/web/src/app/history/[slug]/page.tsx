@@ -8,6 +8,7 @@ import { listRevisions } from "@/lib/terms/update";
 import { displayName, isoDate, relativeTime } from "@/lib/ui/format";
 import { revisionMessageLabel } from "@/lib/terms/revision-message";
 import { RevertButton } from "./revert-button";
+import { UserLink } from "@/components/user-link";
 
 export function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   return termPageMetadata(params, "수정 이력");
@@ -72,7 +73,9 @@ export default async function TermHistoryPage({ params }: { params: Promise<{ sl
                   api_keys를 조인해 얻은 이름을 보여준다. 둘 다 null인 경우(작성자
                   계정/키가 나중에 삭제됨, ON DELETE SET NULL)는 빈 문자열로
                   뭉개지 않고 "알 수 없음"으로 정직하게 표시한다. */}
-              <span className="text-sm font-medium">{r.authorName ?? r.authorKeyName ?? "알 수 없음"}</span>
+              {r.authorName && r.authorId
+                ? <UserLink id={r.authorId} className="text-sm font-medium">{r.authorName}</UserLink>
+                : <span className="text-sm font-medium">{r.authorName ?? r.authorKeyName ?? "알 수 없음"}</span>}
               <span className="text-xs text-ink-3" title={isoDate(r.createdAt)}>
                 {relativeTime(r.createdAt)}
               </span>

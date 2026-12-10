@@ -1,5 +1,6 @@
 import { HelpTip } from "@/components/help-tip";
 import { userActivityScore, type UserActivityRow } from "@/lib/admin/statistics-series";
+import { UserLink } from "@/components/user-link";
 
 const DATE_TIME_FORMAT = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
@@ -40,7 +41,7 @@ export function UserActivityTable({ rows, days }: { rows: readonly UserActivityR
             {rows.map((row) => (
               <tr key={row.userId} className="border-b border-line last:border-0">
                 <td className="px-4 py-2.5">
-                  <p className="font-medium text-ink">{row.name}</p>
+                  <p className="font-medium text-ink"><UserLink id={row.userId}>{row.name}</UserLink></p>
                   <p className="text-[11px] text-ink-3">{row.email} · {ROLE_LABELS[row.role]}</p>
                 </td>
                 <Num value={row.visitDays} suffix={`/${days}`} />

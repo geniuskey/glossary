@@ -15,6 +15,7 @@ import {
 } from "@/lib/admin/user-list";
 import { cx } from "@/lib/ui/format";
 import { AdminPanelHeader, AdminToast, type AdminMessage } from "./admin-ui";
+import { UserLink } from "@/components/user-link";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "short", day: "numeric" });
 
@@ -408,7 +409,8 @@ export function UsersPanel({ initialUsers, viewerId }: { initialUsers: ManagedUs
                         </span>
                         <span className="min-w-0">
                           <span className="block max-w-64 truncate font-medium text-ink">
-                            {user.name || "이름 없음"}{isSelf && <span className="ml-1.5 text-xs font-normal text-brand">나</span>}
+                            {/* 에이전트는 사람 활동 프로필이 없다(API 키 변경은 경험치로 세지 않는다). */}
+                            {user.authType === "agent" ? (user.name || "이름 없음") : <UserLink id={user.id}>{user.name || "이름 없음"}</UserLink>}{isSelf && <span className="ml-1.5 text-xs font-normal text-brand">나</span>}
                           </span>
                           <span className="block max-w-64 truncate text-xs text-ink-3">{user.authType === "agent" ? "API 전용 · 이메일 없음" : user.email}</span>
                         </span>

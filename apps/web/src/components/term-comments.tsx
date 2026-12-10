@@ -7,6 +7,8 @@ import {
 } from "@/lib/comments/mentions";
 import { buildCommentTree, COMMENT_BODY_MAX, countVisibleComments, type CommentNode, type TermCommentWire } from "@/lib/comments/tree";
 import { relativeTime } from "@/lib/ui/format";
+import { UserLink, userProfileHref } from "@/components/user-link";
+import Link from "next/link";
 
 export interface CommentUser extends MentionUser {
   email: string;
@@ -37,13 +39,14 @@ function CommentBody({ body, users, viewerId }: { body: string; users: Map<strin
         const name = users.get(segment.userId)?.name ?? segment.name;
         const mine = segment.userId === viewerId;
         return (
-          <span
+          <Link
             key={index}
-            className={`rounded px-1 font-medium ${mine ? "bg-warn-soft text-warn" : "bg-brand-soft text-brand"}`}
+            href={userProfileHref(segment.userId)}
+            className={`rounded px-1 font-medium hover:underline ${mine ? "bg-warn-soft text-warn" : "bg-brand-soft text-brand"}`}
             title={users.get(segment.userId)?.label}
           >
             @{name}
-          </span>
+          </Link>
         );
       })}
     </p>
@@ -218,7 +221,7 @@ function CommentItem({
         ) : (
           <>
             <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-3">
-              <span className="font-semibold text-ink-2">{node.authorName ?? "탈퇴한 사용자"}</span>
+              <UserLink id={node.authorName ? node.authorId : null} className="font-semibold text-ink-2">{node.authorName ?? "탈퇴한 사용자"}</UserLink>
               <time dateTime={node.createdAt} title={node.createdAt} suppressHydrationWarning>
                 {relativeTime(new Date(node.createdAt))}
               </time>
