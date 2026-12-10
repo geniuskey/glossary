@@ -133,8 +133,15 @@ test("status는 변환 없이 그대로 전달된다(pass-through)", () => {
 // --- interpretResponse ---------------------------------------------------
 
 test("성공 + 경고 없음 → success, warnings는 빈 배열", () => {
-  const outcome = interpretResponse(201, true, { term: { slug: "auto-exposure" }, surfaces: [], warnings: [] });
-  expect(outcome).toEqual({ kind: "success", term: { slug: "auto-exposure" }, surfaces: [], warnings: [] });
+  const outcome = interpretResponse(201, true, { term: { slug: "auto-exposure" }, surfaces: [], warnings: [], revision: 1 });
+  expect(outcome).toEqual({ kind: "success", term: { slug: "auto-exposure" }, surfaces: [], warnings: [], revision: 1 });
+});
+
+test("성공 응답의 리비전을 그대로 넘긴다 — 무변경 저장은 리비전이 그대로라 +1로 어림하면 다음 저장이 409가 된다", () => {
+  const outcome = interpretResponse(200, true, { term: { slug: "auto-exposure" }, surfaces: [], warnings: [], revision: 7 });
+  expect(outcome.kind === "success" && outcome.revision).toBe(7);
+  const legacy = interpretResponse(200, true, { term: { slug: "auto-exposure" }, surfaces: [], warnings: [] });
+  expect(legacy.kind === "success" && legacy.revision).toBeNull();
 });
 
 test("성공 + 경고 있음 → success, warnings가 그대로 보존된다 (R108)", () => {

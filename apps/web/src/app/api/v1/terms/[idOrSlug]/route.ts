@@ -93,15 +93,18 @@ export const PATCH = withApiErrors(
     // 위 분기를 빠뜨리면 여기서 컴파일 오류가 난다 — 그렇지 않으면 내부 판별자가
     // 200 성공 응답으로 클라이언트에 그대로 새어 나간다(리뷰가 실측한 회귀).
     const ok: UpdateTermSuccess = result;
-    await recordAuditEvent({
-      action: "term.update",
-      targetType: "term",
-      targetId: ok.term.id,
-      actor: auth.kind === "user" ? { userId: auth.user.id } : { keyId: auth.keyId },
-      metadata: { status: ok.term.status },
-    });
-    scheduleAfterResponse(() => prepareAutoReview(ok.term.id));
-    scheduleRagIndexing(1);
+    // 바뀐 것이 없으면 리비전도 없다. 감사 기록·AI 자동 검토·RAG 색인도 새 리비전이 있을 때만 의미가 있다.
+    if (ok.changed) {
+      await recordAuditEvent({
+        action: "term.update",
+        targetType: "term",
+        targetId: ok.term.id,
+        actor: auth.kind === "user" ? { userId: auth.user.id } : { keyId: auth.keyId },
+        metadata: { status: ok.term.status },
+      });
+      scheduleAfterResponse(() => prepareAutoReview(ok.term.id));
+      scheduleRagIndexing(1);
+    }
     // R77(F9) — 해소됨(R112, Task 13): POST/PATCH 양쪽을 wire.ts의
     // TermWriteResponse/toTermWire/toSurfaceWire/toWarningWire로 통일해
     // createdBy/updatedBy/replacedById/normLoose/normSpace 같은 내부 컬럼이
@@ -110,6 +113,7 @@ export const PATCH = withApiErrors(
       term: toTermWire(ok.term),
       surfaces: ok.surfaces.map(toSurfaceWire),
       warnings: ok.warnings.map(toWarningWire),
+      revision: ok.revision,
     };
     return Response.json(body);
   },

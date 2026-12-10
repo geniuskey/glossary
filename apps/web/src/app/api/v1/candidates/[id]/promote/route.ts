@@ -70,6 +70,7 @@ export const POST = withApiErrors(async (request: Request, ctx: { params: Promis
     term: toTermWire(result.created.term),
     surfaces: result.created.surfaces.map(toSurfaceWire),
     warnings: result.created.warnings.map(toWarningWire),
+    revision: 1,
   };
   return Response.json({ candidate: toCandidateWire(result.candidate), ...body }, { status: 201 });
 });

@@ -276,6 +276,7 @@ export function TermForm({
       });
       const body = await response.json().catch(() => null) as {
         term?: { slug?: string };
+        revision?: number;
         error?: { code?: string; message?: string };
       } | null;
 
@@ -288,8 +289,9 @@ export function TermForm({
       }
 
       const nextSlug = body.term.slug;
+      const savedRevision = body.revision;
       setSlugDraft(nextSlug);
-      setExpectedRevision((revision) => revision === undefined ? undefined : revision + 1);
+      setExpectedRevision((revision) => revision === undefined ? undefined : savedRevision ?? revision + 1);
       router.replace(`/edit/${encodeURIComponent(nextSlug)}`);
       router.refresh();
     } catch {
@@ -366,13 +368,14 @@ export function TermForm({
     if (outcome.kind === "success") {
       if (editSlug !== undefined) {
         // 수정 화면은 저장 뒤에도 같은 맥락에서 계속 다듬을 수 있어야 한다.
-        // 현재 입력을 새 기준점으로 삼고 리비전만 올려 다음 저장의 경합 검사를
-        // 이어 간다. 상세 화면 이동은 사용자가 취소 링크를 눌렀을 때만 일어난다.
+        // 현재 입력을 새 기준점으로 삼고 서버가 알려 준 리비전으로 다음 저장의 경합
+        // 검사를 이어 간다. 바뀐 것이 없는 저장은 리비전을 남기지 않으므로 +1로
+        // 어림하면 다음 저장이 409가 된다. 상세 화면 이동은 취소 링크를 눌렀을 때만 일어난다.
         initialSnapshotRef.current = submittedSnapshot;
         if (outcome.term.status) {
           setForm((current) => ({ ...current, status: outcome.term.status! }));
         }
-        setExpectedRevision((revision) => revision === undefined ? undefined : revision + 1);
+        setExpectedRevision((revision) => revision === undefined ? undefined : outcome.revision ?? revision + 1);
         setWarnings(outcome.warnings);
         setSaveToast(outcome.warnings.length > 0
           ? `저장했습니다. 겹치는 추가 표기 ${outcome.warnings.length}개를 확인해 주세요.`

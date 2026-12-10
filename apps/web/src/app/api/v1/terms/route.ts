@@ -173,6 +173,7 @@ export const POST = withApiErrors(async (request: Request) => {
     term: toTermWire(term),
     surfaces: surfaces.map(toSurfaceWire),
     warnings: warnings.map(toWarningWire),
+    revision: 1,
   };
   return Response.json(body, { status: 201 });
 });

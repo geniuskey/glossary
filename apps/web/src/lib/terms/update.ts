@@ -13,6 +13,7 @@ import { completionStatus } from "./completion";
 import { deleteTermsWithMergedSources } from "./merge-integrity";
 import { getTermQualitySettings } from "@/lib/workspace/term-quality";
 import { checkSurfaceConflicts } from "./schema";
+import { surfacesChanged, termFieldsChanged } from "./write-changes";
 import {
   findDuplicates,
   isSlugConflict,
@@ -50,6 +51,9 @@ export interface UpdateTermSuccess {
   term: typeof terms.$inferSelect;
   surfaces: (typeof termSurfaces.$inferSelect)[];
   warnings: DuplicateWarning[];
+  /** 호출 뒤 이 용어의 현재 리비전. 바뀐 것이 없어 쓰지 않았으면 호출 전과 같다. */
+  revision: number;
+  changed: boolean;
 }
 
 // R81: 성공 변형에 이름을 준다. 라우트가 분기 체인 끝에서 `const ok:
@@ -241,9 +245,41 @@ async function updateTermAttempt(
     ? await db.select({ id: attachments.id }).from(attachments).where(inArray(attachments.sha256, attachmentHashes))
     : [];
 
+  // 아래 UPDATE와 "바뀐 것이 있는가" 판정이 같은 객체를 읽는다. 판정용 사본을 따로
+  // 만들면 필드가 추가될 때 한쪽만 고쳐져, 실제로 바뀐 저장을 무변경으로 삼키게 된다.
+  const fieldPatch = {
+    ...(input.slug !== undefined ? { slug: input.slug } : {}),
+    ...(input.qualityProfile !== undefined ? { qualityProfile: input.qualityProfile } : {}),
+    ...(input.nameEn !== undefined ? { nameEn: input.nameEn } : {}),
+    ...(input.nameKo !== undefined ? { nameKo: input.nameKo } : {}),
+    ...(input.fullNameEn !== undefined ? { fullNameEn: input.fullNameEn } : {}),
+    ...(input.fullNameKo !== undefined ? { fullNameKo: input.fullNameKo } : {}),
+    ...(input.domain !== undefined ? { domain: input.domain } : {}),
+    ...(input.category !== undefined ? { category: input.category } : {}),
+    ...(input.tags !== undefined
+      ? { tags: input.tags, topic: input.tags[0] ?? null }
+      : input.topic !== undefined
+        ? { tags: input.topic ? [input.topic] : [], topic: input.topic }
+        : {}),
+    ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
+    status,
+    ...(input.definitionMd !== undefined ? { definitionMd: input.definitionMd } : {}),
+    // R55: 브리프 원안은 bodyMd를 .set()에서 빠뜨려, 생성 후에는 body_md를
+    // 채울 방법이 patch에도 없었다.
+    ...(input.bodyMd !== undefined ? { bodyMd: input.bodyMd } : {}),
+  } satisfies Partial<typeof terms.$inferInsert>;
+  const nextSurfaceRows = nextSurfaces.map((s) => ({
+    termId,
+    text: s.text,
+    lang: s.lang,
+    kind: s.kind,
+    caseSensitive: s.caseSensitive ?? defaultCaseSensitive(s.text),
+    ...surfaceKeys(s.text),
+  }));
+
   try {
     const result: UpdateTermResult = await db.transaction(async (tx): Promise<UpdateTermResult> => {
-      const [locked] = await tx.select({ replacedById: terms.replacedById, slug: terms.slug }).from(terms).where(eq(terms.id, termId)).for("no key update");
+      const [locked] = await tx.select().from(terms).where(eq(terms.id, termId)).for("no key update");
       if (!locked) return { notFound: true };
       if (locked.replacedById) return { invalid: true, issues: ["병합된 용어입니다. 대표 용어를 편집해 주세요."] };
       // R53: 리비전 번호는 실제 insert 직전에 트랜잭션 안에서 다시 읽어야
@@ -259,6 +295,18 @@ async function updateTermAttempt(
         return { conflict: true, currentRevision };
       }
       if (currentRevision !== baseRevision) throw new StaleReadError();
+
+      // 아무것도 바꾸지 않는 저장이 리비전을 남기면, 그 리비전마다 경험치가 쌓이고(편집 XP),
+      // 해시에 리비전 번호가 든 RAG 청크를 전부 다시 임베딩하고, AI 자동 검토가 다시 돌고,
+      // 리비전에 묶인 승인 관계가 그래프에서 빠진다(2026-12 리뷰에서 실측).
+      // afterWrite를 넘긴 호출자(병합·챗봇·일괄·표기 정비)는 그 부수 효과가 새 리비전에
+      // 묶여 있어 — 병합은 원본 보관까지 afterWrite에서 한다 — 변경이 없어도 쓴다.
+      if (!afterWrite && !termFieldsChanged(fieldPatch, locked)) {
+        const currentSurfaces = await tx.select().from(termSurfaces).where(eq(termSurfaces.termId, termId));
+        if (!surfacesChanged(nextSurfaceRows, currentSurfaces)) {
+          return { term: locked, surfaces: currentSurfaces, warnings, revision: currentRevision, changed: false };
+        }
+      }
 
       // 옛 slug를 남겨야 바깥에 퍼진 `/g/<옛 slug>` 링크가 새 주소로 넘어온다. 다른
       // 용어가 남긴 옛 slug는 그 용어의 옛 링크라 가로채지 않는다. 자기 옛 slug로
@@ -276,25 +324,7 @@ async function updateTermAttempt(
       const [updated] = await tx
         .update(terms)
         .set({
-          ...(input.slug !== undefined ? { slug: input.slug } : {}),
-          ...(input.qualityProfile !== undefined ? { qualityProfile: input.qualityProfile } : {}),
-          ...(input.nameEn !== undefined ? { nameEn: input.nameEn } : {}),
-          ...(input.nameKo !== undefined ? { nameKo: input.nameKo } : {}),
-          ...(input.fullNameEn !== undefined ? { fullNameEn: input.fullNameEn } : {}),
-          ...(input.fullNameKo !== undefined ? { fullNameKo: input.fullNameKo } : {}),
-          ...(input.domain !== undefined ? { domain: input.domain } : {}),
-          ...(input.category !== undefined ? { category: input.category } : {}),
-          ...(input.tags !== undefined
-            ? { tags: input.tags, topic: input.tags[0] ?? null }
-            : input.topic !== undefined
-              ? { tags: input.topic ? [input.topic] : [], topic: input.topic }
-              : {}),
-          ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
-          status,
-          ...(input.definitionMd !== undefined ? { definitionMd: input.definitionMd } : {}),
-          // R55: 브리프 원안은 bodyMd를 .set()에서 빠뜨려, 생성 후에는 body_md를
-          // 채울 방법이 patch에도 없었다.
-          ...(input.bodyMd !== undefined ? { bodyMd: input.bodyMd } : {}),
+          ...fieldPatch,
           // R55: authorId가 null인 건 "API 키로 인증됨"을 뜻할 뿐 "저자를 모름"이
           // 아니다. 여기서 updatedBy를 null로 덮으면 이전에 실제 사용자가 남긴
           // 값을 지운다 — 이 편집을 실제로 누가 했는지는 아래 authorKeyId로
@@ -315,20 +345,8 @@ async function updateTermAttempt(
       // 표기를 통째로 지우고 다시 넣는다. 부분 갱신보다 단순하고, 리비전
       // 스냅샷이 항상 완전한 상태를 담게 된다.
       await tx.delete(termSurfaces).where(eq(termSurfaces.termId, termId));
-      const savedSurfaces = nextSurfaces.length
-        ? await tx
-            .insert(termSurfaces)
-            .values(
-              nextSurfaces.map((s) => ({
-                termId,
-                text: s.text,
-                lang: s.lang,
-                kind: s.kind,
-                caseSensitive: s.caseSensitive ?? defaultCaseSensitive(s.text),
-                ...surfaceKeys(s.text),
-              })),
-            )
-            .returning()
+      const savedSurfaces = nextSurfaceRows.length
+        ? await tx.insert(termSurfaces).values(nextSurfaceRows).returning()
         : [];
 
       await tx.delete(attachmentRefs).where(eq(attachmentRefs.termId, termId));
@@ -371,7 +389,7 @@ async function updateTermAttempt(
       }
       await afterWrite?.(tx, currentRevision + 1, updated, savedSurfaces, warnings);
 
-      return { term: updated, surfaces: savedSurfaces, warnings };
+      return { term: updated, surfaces: savedSurfaces, warnings, revision: currentRevision + 1, changed: true };
     });
     return result;
   } catch (err) {

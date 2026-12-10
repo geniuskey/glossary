@@ -144,7 +144,9 @@ export function AgentReviewPanel({ initialTerms, initialTermId, totalTerms, auto
         body: JSON.stringify({ ...suggestionPatch(suggestion), expectedRevision: current.revision }),
       });
       if (!response.ok) throw new Error(await responseMessage(response, "제안을 승인하지 못했습니다"));
-      const body = await response.json() as { term: { definitionMd: string | null; domain: string[]; categories: string[] } };
+      const body = await response.json() as { term: { definitionMd: string | null; domain: string[]; categories: string[] }; revision?: number };
+      // 승인한 값이 이미 현재 값과 같으면 서버는 리비전을 남기지 않는다. +1로 어림하면 다음 승인이 409가 된다.
+      const savedRevision = body.revision ?? current.revision + 1;
       setTerms((items) => items.map((term, termIndex) => termIndex === index ? {
         ...term,
         definitionMd: body.term.definitionMd,
@@ -153,12 +155,12 @@ export function AgentReviewPanel({ initialTerms, initialTermId, totalTerms, auto
         categoryLabels: suggestion.field === "category" && Array.isArray(suggestion.value)
           ? suggestion.value.map((key) => categoryLabels[key] ?? key)
           : term.categoryLabels,
-        revision: term.revision + 1,
+        revision: savedRevision,
       } : term));
       setReviews((items) => {
         const review = items[current.id];
         if (!review) return items;
-        return { ...items, [current.id]: { ...review, revision: current.revision + 1, suggestions: review.suggestions.filter((item) => item.id !== suggestion.id) } };
+        return { ...items, [current.id]: { ...review, revision: savedRevision, suggestions: review.suggestions.filter((item) => item.id !== suggestion.id) } };
       });
       setRejectedIds((items) => [...items, suggestion.id]);
       setLastRejected(null);

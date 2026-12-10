@@ -78,4 +78,7 @@ export interface TermWriteResponse {
   term: TermWire;
   surfaces: SurfaceRow[];
   warnings: DuplicateWarningWire[];
+  // 저장 뒤의 현재 리비전. 바뀐 것이 없는 저장은 리비전을 남기지 않으므로, 클라이언트가
+  // "보낸 expectedRevision + 1"로 어림하면 다음 저장이 409로 실패한다 — 이 값을 써야 한다.
+  revision: number;
 }

@@ -483,7 +483,7 @@ export function TermsGrid(props: TermsGridProps) {
 
     const failed = new Set<string>();
     const saved = new Set<string>();
-    const responses = new Map<string, TermWriteResponse["term"]>();
+    const responses = new Map<string, TermWriteResponse>();
 
     async function send(update: RowPatch) {
       const row = before.get(update.rowId);
@@ -496,7 +496,7 @@ export function TermsGrid(props: TermsGridProps) {
         });
         if (res.ok) {
           const body = await res.json() as TermWriteResponse;
-          responses.set(row.id, body.term);
+          responses.set(row.id, body);
           saved.add(row.id);
           return;
         }
@@ -528,8 +528,6 @@ export function TermsGrid(props: TermsGridProps) {
       prev.map((r) => {
         if (failed.has(r.id)) return before.get(r.id) ?? r;
         if (!saved.has(r.id)) return r;
-        // 성공했다는 건 방금 보낸 expectedRevision이 서버의 현재 값이었다는
-        // 뜻이므로, 새 리비전 번호는 그 다음 값이다(응답에는 리비전이 없다).
         return savedGridRow(before.get(r.id)!, responses.get(r.id)!, props.viewerName);
       }),
     );

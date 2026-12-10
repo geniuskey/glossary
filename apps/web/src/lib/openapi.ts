@@ -175,9 +175,10 @@ export const openApiSpec = {
       },
       TermWrite: {
         type: "object",
-        required: ["term", "surfaces", "warnings"],
+        required: ["term", "surfaces", "warnings", "revision"],
         properties: {
           term: { $ref: "#/components/schemas/TermWire" },
+          revision: { type: "integer", minimum: 1, description: "저장 뒤의 현재 리비전. 바뀐 내용이 없는 수정은 리비전을 남기지 않아 요청의 expectedRevision과 같다." },
           surfaces: { type: "array", items: { $ref: "#/components/schemas/Surface" } },
           warnings: { type: "array", items: { type: "object", required: ["surfaceText", "conflictingSlug"], properties: {
             surfaceText: { type: "string" }, conflictingSlug: { type: "string" },

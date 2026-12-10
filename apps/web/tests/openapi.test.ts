@@ -114,7 +114,7 @@ test("용어 검색 상태와 등록 입력 스키마가 실제 Zod 계약과 �
   expect(surfaceInputSchema.safeParse({ text: "AE", kind: "abbreviation" }).success).toBe(true);
   expect(surfaceInputSchema.safeParse({ text: "AE" }).success).toBe(false);
   expect(terms.post.responses["201"].content["application/json"].schema.$ref).toBe("#/components/schemas/TermWrite");
-  expect(spec.components.schemas.TermWrite.required).toEqual(["term", "surfaces", "warnings"]);
+  expect(spec.components.schemas.TermWrite.required).toEqual(["term", "surfaces", "warnings", "revision"]);
   expect(spec.paths["/terms/{idOrSlug}"].get.responses["200"].content["application/json"].schema.properties.term.$ref).toBe("#/components/schemas/TermDetail");
   expect(spec.paths["/terms/{idOrSlug}"].patch.responses["200"].content["application/json"].schema.$ref).toBe("#/components/schemas/TermWrite");
 });

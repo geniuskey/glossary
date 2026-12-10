@@ -78,12 +78,16 @@ export const POST = withApiErrors(
     // R81: 분기 체인의 끝 — RevertResult에 변형이 추가됐는데 위 분기를 빠뜨리면
     // 여기서 tsc 오류가 난다. 그렇지 않으면 내부 판별자가 200으로 새어 나간다.
     const ok: UpdateTermSuccess = result;
-    scheduleAfterResponse(() => prepareAutoReview(ok.term.id));
-    scheduleRagIndexing(1);
+    // 현재와 같은 리비전으로 되돌리면 쓰지 않는다(updateTerm의 무변경 판정).
+    if (ok.changed) {
+      scheduleAfterResponse(() => prepareAutoReview(ok.term.id));
+      scheduleRagIndexing(1);
+    }
     const body: TermWriteResponse = {
       term: toTermWire(ok.term),
       surfaces: ok.surfaces.map(toSurfaceWire),
       warnings: ok.warnings.map(toWarningWire),
+      revision: ok.revision,
     };
     return Response.json(body);
   },

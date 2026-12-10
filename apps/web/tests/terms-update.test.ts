@@ -52,6 +52,37 @@ test("수정하면 리비전이 하나 늘어난다", async () => {
   expect(revs.map((r) => r.revisionNumber)).toEqual([2, 1]);
 });
 
+test("바뀐 것이 없는 저장은 리비전을 남기지 않고 현재 리비전을 돌려준다", async () => {
+  const term = await seed();
+  const empty = expectSaved(await updateTerm(term.id, {}, null));
+  expect(empty).toMatchObject({ changed: false, revision: 1 });
+  const same = expectSaved(await updateTerm(term.id, { nameEn: "Black Level", domain: ["ISP"] }, null, 1));
+  expect(same).toMatchObject({ changed: false, revision: 1 });
+  expect(same.surfaces.map((s) => s.text)).toContain("Black Level");
+  expect((await listRevisions(term.id)).map((r) => r.revisionNumber)).toEqual([1]);
+});
+
+test("무변경 저장도 expectedRevision이 어긋나면 409다", async () => {
+  const term = await seed();
+  expect(await updateTerm(term.id, {}, null, 5)).toEqual({ conflict: true, currentRevision: 1 });
+});
+
+test("표기만 바뀌어도 리비전을 남긴다", async () => {
+  const term = await seed();
+  const saved = expectSaved(await updateTerm(term.id, { surfaces: [{ text: "BLC", lang: "en", kind: "abbreviation" }] }, null, 1));
+  expect(saved).toMatchObject({ changed: true, revision: 2 });
+  const again = expectSaved(await updateTerm(term.id, { surfaces: [{ text: "BLC", lang: "en", kind: "abbreviation" }] }, null, 2));
+  expect(again).toMatchObject({ changed: false, revision: 2 });
+});
+
+test("afterWrite를 넘긴 호출자는 바뀐 것이 없어도 리비전을 남긴다 — 병합·영수증이 새 리비전에 묶인다", async () => {
+  const term = await seed();
+  let called = 0;
+  const saved = expectSaved(await updateTerm(term.id, {}, null, 1, null, "receipt", async () => { called += 1; }));
+  expect(saved).toMatchObject({ changed: true, revision: 2 });
+  expect(called).toBe(1);
+});
+
 test("표기를 교체하면 이전 표기가 사라진다", async () => {
   const term = await seed();
   const result = expectSaved(
