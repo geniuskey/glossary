@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { CurrentUser } from "@/lib/auth/current-user";
 import { cx } from "@/lib/ui/format";
 import { getWorkspaceMenuSettings } from "@/lib/workspace/menu-settings";
 import { isWorkspaceMenuKey, type ResolvedWorkspaceMenuSettings } from "@/lib/workspace/menu-settings-values";
 import { AccountMenu } from "./account-menu";
 import { NotificationMenu } from "./notification-menu";
+import { SidebarNavigation } from "./sidebar-navigation";
 import { CollapsibleSidebar } from "./collapsible-sidebar";
 import { SearchBox } from "./search-box";
 
@@ -107,36 +108,13 @@ export async function AppShell({
           </Link>
         )}
         navigation={(
-          <nav id="primary-navigation" aria-label="주 메뉴" className="nav-scroll-fade flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pr-8 lg:min-h-0 lg:flex-col lg:items-stretch lg:gap-px lg:overflow-y-auto lg:pl-3 lg:pr-3 lg:py-1">
-            {navigation.map((group) => <Fragment key={group.label}>
-              <p className="sidebar-expanded-only hidden px-2.5 pb-1.5 pt-5 text-[11px] font-semibold tracking-wide text-ink-3 first:pt-1 lg:block">{group.label}</p>
-              {group.items.map((item) => {
-              const active = item.key === current;
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={`${item.label} · ${item.hint}`}
-                  title={`${item.label} · ${item.hint}`}
-                  className={cx(
-                    "sidebar-nav-link group flex h-11 min-w-14 shrink-0 flex-col gap-0.5 items-center justify-center rounded-lg px-2 text-sm transition-colors",
-                    "lg:h-auto lg:w-auto lg:flex-row lg:justify-start lg:gap-2.5 lg:px-2.5 lg:py-[7px] lg:text-[13.5px]",
-                    active
-                      ? "bg-brand-soft font-semibold text-ink"
-                      : "text-ink-2 hover:bg-panel-2 hover:text-ink",
-                  )}
-                >
-                  <span className={cx("shrink-0", active ? "text-brand" : "text-ink-3 group-hover:text-ink-2")}>
-                    {item.icon}
-                  </span>
-                  <span className="sidebar-expanded-only hidden whitespace-nowrap lg:inline">{item.label}</span>
-                  <span className="whitespace-nowrap text-[10px] font-medium lg:hidden">{item.label}</span>
-                </Link>
-              );
-              })}
-            </Fragment>)}
-          </nav>
+          <SidebarNavigation
+            id="primary-navigation"
+            aria-label="주 메뉴"
+            groups={navigation}
+            current={current}
+            className="flex-1 lg:min-h-0 lg:py-1"
+          />
         )}
       />
 

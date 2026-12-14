@@ -83,22 +83,22 @@ export interface GridColumn {
 
 const CATEGORY_OPTIONS = BUSINESS_CATEGORIES.map((v) => ({ value: v, label: BUSINESS_CATEGORY_LABEL[v] ?? v }));
 export const GRID_COLUMNS: readonly GridColumn[] = [
-  { key: "nameEn", label: "대표 영문 표기", kind: "text", width: 200, sortKey: "nameEn" },
-  { key: "nameKo", label: "대표 국문 표기", kind: "text", width: 180, sortKey: "nameKo" },
+  { key: "nameEn", label: "대표 영문 표기", kind: "text", width: 160, sortKey: "nameEn" },
+  { key: "nameKo", label: "대표 국문 표기", kind: "text", width: 150, sortKey: "nameKo" },
   { key: "fullNameEn", label: "영문 확장명", kind: "text", width: 220, hiddenByDefault: true },
   { key: "fullNameKo", label: "국문 확장명", kind: "text", width: 200, hiddenByDefault: true },
   { key: "status", label: "정리 상태", kind: "readonly", width: 110, sortKey: "status" },
-  { key: "domain", label: "도메인", kind: "list", width: 160 },
-  { key: "category", label: "업무 분류", kind: "enum", width: 140, options: CATEGORY_OPTIONS },
+  { key: "domain", label: "도메인", kind: "list", width: 106 },
+  { key: "category", hiddenByDefault: true, label: "업무 분류", kind: "enum", width: 140, options: CATEGORY_OPTIONS },
   { key: "topic", label: "태그", kind: "readonly", width: 180, hiddenByDefault: true },
-  { key: "ownerName", label: "담당자", kind: "readonly", width: 140 },
-  { key: "definitionMd", label: "한줄 정의", kind: "longtext", width: 300 },
+  { key: "ownerName", hiddenByDefault: true, label: "담당자", kind: "readonly", width: 140 },
+  { key: "definitionMd", label: "한줄 정의", kind: "longtext", width: 420 },
   // 본문은 문서 한 편이 통째로 들어가는 칸이라 기본으로는 접어 둔다 — 켜 두면
   // 모든 줄이 마크다운 덩어리가 되어 표를 훑는 일 자체가 안 된다. 열 메뉴에서
   // 켜면 정의와 같은 여러 줄 상자로 고칠 수 있다.
   { key: "bodyMd", label: "본문", kind: "longtext", width: 300, hiddenByDefault: true },
-  { key: "slug", label: "슬러그", kind: "readonly", width: 170, mono: true, sortKey: "slug" },
-  { key: "updatedAt", label: "최근 수정", kind: "readonly", width: 150, sortKey: "updatedAt" },
+  { key: "slug", hiddenByDefault: true, label: "슬러그", kind: "readonly", width: 170, mono: true, sortKey: "slug" },
+  { key: "updatedAt", label: "최근 수정", kind: "readonly", width: 112, sortKey: "updatedAt" },
 ];
 
 export function columnByKey(key: ColumnKey): GridColumn {
@@ -112,7 +112,9 @@ export function defaultHiddenColumns(): ColumnKey[] {
 }
 
 export function defaultColumnOrder(): ColumnKey[] {
-  return GRID_COLUMNS.map((column) => column.key);
+  // 공유·임베드의 표준 열 순서는 유지하고 작업 시트에서만 정의를 표기 옆에 둔다.
+  const first: ColumnKey[] = ["nameEn", "nameKo", "definitionMd", "domain", "status", "updatedAt"];
+  return [...first, ...GRID_COLUMNS.map((column) => column.key).filter((key) => !first.includes(key))];
 }
 
 /**

@@ -53,7 +53,7 @@ export function SheetFilterBar({ query }: { query: string }) {
           onChange={(event) => setSearch(event.target.value)}
           aria-label="현재 시트에서 검색"
           placeholder="현재 시트에서 찾기…"
-          className="field h-9 py-0 pl-9 pr-9"
+          className="field h-9 py-0 pl-9 pr-9 placeholder-shown:max-sm:pr-1"
         />
         {(search || query) && (
           <button

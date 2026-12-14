@@ -35,5 +35,5 @@ test("홈의 면책 문구는 상시 문단이 아니라 도움말이고, 금지
   const source = read("app/page.tsx");
   expect(source).not.toContain('text-[11px] leading-5 text-ink-3">기준 충족은');
   expect(source).toContain('hits.some((hit) => hit.matchedKind === "discouraged" || hit.matchedKind === "forbidden")');
-  expect(source).toContain('<div className="hidden min-w-0 lg:block"><ConceptConvergence /></div>');
+  expect(source).toContain('<div className="home-example hidden min-w-0 lg:block"><ConceptConvergence /></div>');
 });

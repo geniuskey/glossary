@@ -31,7 +31,7 @@ import { AdminPanelHeader } from "./admin-ui";
 export const metadata = { title: "관리자" };
 
 function isAdminTab(value: string | undefined): value is AdminTab {
-  return value === "overview" || ADMIN_NAV_GROUPS.some((group) => group.items.some((item) => item.key === value));
+  return ADMIN_NAV_GROUPS.some((group) => group.items.some((item) => item.key === value));
 }
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -140,7 +140,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <AppShell user={user} title="관리자" current="admin" roomy>
-      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+      <div className="lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6">
         <AdminNavigation current={tab} />
         <div className="min-w-0">{panel}</div>
       </div>

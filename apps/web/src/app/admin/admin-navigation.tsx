@@ -1,8 +1,12 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { cx } from "@/lib/ui/format";
+import { SidebarNavigation } from "@/components/sidebar-navigation";
 
 export const ADMIN_NAV_GROUPS = [
+  {
+    key: "overview",
+    label: null,
+    items: [{ key: "overview", label: "운영 개요", description: "상태와 확인할 일" }],
+  },
   {
     key: "workspace",
     label: "서비스 구성",
@@ -39,7 +43,7 @@ export const ADMIN_NAV_GROUPS = [
   },
 ] as const;
 
-export type AdminTab = (typeof ADMIN_NAV_GROUPS)[number]["items"][number]["key"] | "overview";
+export type AdminTab = (typeof ADMIN_NAV_GROUPS)[number]["items"][number]["key"];
 
 /** 예전 주소. 북마크와 다른 화면의 안내 문구가 그대로 열리도록 새 탭으로 옮겨 준다. */
 export const ADMIN_TAB_ALIASES: Record<string, AdminTab> = { sync: "data" };
@@ -48,85 +52,31 @@ export function adminTabHref(tab: AdminTab): string {
   return tab === "overview" ? "/admin" : `/admin?tab=${tab}`;
 }
 
-function navLinkClass(active: boolean): string {
-  return cx(
-    "group flex min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-    active ? "bg-brand-soft font-medium text-brand" : "text-ink-2 hover:bg-panel-2 hover:text-ink",
-  );
-}
-
-function iconClass(active: boolean): string {
-  return cx(
-    "grid h-7 w-7 shrink-0 place-items-center rounded-md",
-    active ? "bg-brand/10 text-brand" : "bg-panel-2 text-ink-3 group-hover:text-ink-2",
-  );
-}
-
 export function AdminNavigation({ current }: { current: AdminTab }) {
-  const items: { key: AdminTab; label: string }[] = [
-    { key: "overview", label: "운영 개요" },
-    ...ADMIN_NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ key: item.key as AdminTab, label: item.label }))),
-  ];
-  return (
-    <aside className="mb-6 lg:mb-0" aria-label="관리자 메뉴">
-      {/* 좁은 화면에서 전체 메뉴(설명 포함 열네 줄)를 위에 펼치면 고른 화면의 내용이 두 화면 아래로
-          밀린다. 한 줄 가로 목록으로 접고, 현재 위치는 앞에 따로 적어 스크롤 밖에 있어도 보이게 한다. */}
-      <div className="lg:hidden">
-        <p className="mb-1.5 text-[11px] text-ink-3">관리 메뉴 · <span className="font-medium text-ink-2">{items.find((item) => item.key === current)?.label}</span></p>
-        <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" aria-label="관리자 하위 메뉴 (간단히)">
-          {items.map((item) => (
-            <Link
-              key={item.key}
-              href={adminTabHref(item.key)}
-              aria-current={current === item.key ? "page" : undefined}
-              className={cx(
-                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors",
-                current === item.key ? "border-brand/40 bg-brand-soft font-medium text-brand" : "border-line bg-panel text-ink-2 hover:text-ink",
-              )}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      <div className="hidden lg:sticky lg:top-20 lg:block">
-        <nav aria-label="관리자 하위 메뉴">
-          <div>
-            <Link
-              href={adminTabHref("overview")}
-              aria-current={current === "overview" ? "page" : undefined}
-              className={navLinkClass(current === "overview")}
-            >
-              <span className={iconClass(current === "overview")} aria-hidden="true">{ADMIN_NAV_ICONS.overview}</span>
-              <span className="min-w-0">
-                <span className="block truncate">운영 개요</span>
-                <span className="mt-0.5 block truncate text-[11px] font-normal text-ink-3 group-hover:text-ink-2">상태와 확인할 일</span>
-              </span>
-            </Link>
-          </div>
+  const groups = ADMIN_NAV_GROUPS.map((group) => ({
+    label: group.label,
+    items: group.items.map((item) => ({
+      key: item.key,
+      href: adminTabHref(item.key),
+      label: item.label,
+      hint: item.description,
+      icon: ADMIN_NAV_ICONS[item.key],
+    })),
+  }));
+  const selected = groups.flatMap((group) => group.items).find((item) => item.key === current);
 
-          {ADMIN_NAV_GROUPS.map((group) => (
-            <section key={group.key} className="lg:mt-5" aria-labelledby={`admin-nav-${group.key}`}>
-              <h2 id={`admin-nav-${group.key}`} className="px-3 pb-1.5 text-[11px] font-semibold text-ink-3">{group.label}</h2>
-              <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <Link
-                    key={item.key}
-                    href={adminTabHref(item.key)}
-                    aria-current={current === item.key ? "page" : undefined}
-                    className={navLinkClass(current === item.key)}
-                  >
-                    <span className={iconClass(current === item.key)} aria-hidden="true">{ADMIN_NAV_ICONS[item.key]}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate">{item.label}</span>
-                      <span className="mt-0.5 block truncate text-[11px] font-normal text-ink-3 group-hover:text-ink-2">{item.description}</span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          ))}
-        </nav>
+  return (
+    <aside aria-label="관리자 메뉴" className="mb-4 min-w-0 lg:sticky lg:top-16 lg:mb-0 lg:self-start">
+      <p className="mb-1.5 text-[11px] text-ink-3 lg:hidden">
+        관리 메뉴 · <span className="font-medium text-ink-2">{selected?.label}</span>
+      </p>
+      <div className="sidebar-surface rounded-xl border border-line bg-panel">
+        <SidebarNavigation
+          aria-label="관리자 하위 메뉴"
+          current={current}
+          groups={groups}
+          className="py-1 pl-1 lg:max-h-[calc(100dvh-6rem)] lg:py-3"
+        />
       </div>
     </aside>
   );

@@ -175,7 +175,10 @@ test("cellText(domain)와 patchForCell(domain)은 왕복해도 값이 그대로�
 
 test("기본 숨김 열은 실제로 hiddenByDefault가 붙은 열들이다", () => {
   // 두 언어 표기로 시작하고 상세 확장명은 열 설정에서 필요할 때 펼친다.
-  expect(defaultHiddenColumns()).toEqual(["fullNameEn", "fullNameKo", "topic", "bodyMd"]);
+  expect(defaultHiddenColumns()).toEqual(["fullNameEn", "fullNameKo", "category", "topic", "ownerName", "bodyMd", "slug"]);
+  const visible = visibleColumns(defaultHiddenColumns());
+  expect(visible.map((column) => column.key)).toEqual(["nameEn", "nameKo", "definitionMd", "domain", "status", "updatedAt"]);
+  expect(visible.reduce((width, column) => width + column.width, 66)).toBeLessThanOrEqual(1366 - 240);
   // 전부 숨겨지면 표가 빈 화면이 된다.
   expect(defaultHiddenColumns().length).toBeLessThan(GRID_COLUMNS.length);
 });
@@ -530,11 +533,11 @@ test("toggleHiddenColumn: 원본 배열을 건드리지 않는다", () => {
   expect(hidden).toEqual(["domain"]);
 });
 
-test("visibleColumns: 숨겼다 켜도 열 순서는 GRID_COLUMNS 그대로다", () => {
+test("visibleColumns: 숨겼다 켜도 기본 열 순서를 유지한다", () => {
   const hidden = toggleHiddenColumn([], "nameKo")!;
   expect(visibleColumns(hidden).map((c) => c.key)).not.toContain("nameKo");
   expect(visibleColumns(toggleHiddenColumn(hidden, "nameKo")!).map((c) => c.key)).toEqual(
-    GRID_COLUMNS.map((c) => c.key),
+    defaultColumnOrder(),
   );
 });
 
@@ -554,7 +557,7 @@ test("moveColumn: 열을 대상 앞·뒤로 옮기고 원본 순서는 건드리
 
   expect(before.slice(0, 3)).toEqual(["status", "nameEn", "nameKo"]);
   expect(after.indexOf("nameEn")).toBe(after.indexOf("status") + 1);
-  expect(original).toEqual(GRID_COLUMNS.map((column) => column.key));
+  expect(original).toEqual(defaultColumnOrder());
 });
 
 test("visibleColumns: 저장된 순서와 숨김 상태를 함께 적용한다", () => {
@@ -562,7 +565,7 @@ test("visibleColumns: 저장된 순서와 숨김 상태를 함께 적용한다",
   expect(visibleColumns(["nameKo"], order).slice(0, 3).map((column) => column.key)).toEqual([
     "status",
     "nameEn",
-    "fullNameEn",
+    "definitionMd",
   ]);
 });
 

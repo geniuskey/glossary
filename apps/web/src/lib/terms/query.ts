@@ -370,6 +370,32 @@ function listOrder(sort: SortKey, dir: SortDir) {
   return [sql`${column} ${direction} nulls last`, desc(terms.id)];
 }
 
+/** 홈에는 본문과 동음이의어가 필요 없으므로 최신 용어와 표기를 두 번의 조회로 가져온다. */
+export async function recentlyUpdatedTerms() {
+  const db = getDb();
+  const items = await db.select({
+    id: terms.id, slug: terms.slug, nameEn: terms.nameEn, nameKo: terms.nameKo,
+    domain: terms.domain, definitionMd: terms.definitionMd,
+  }).from(terms)
+    .where(sql`${terms.replacedById} is null`)
+    .orderBy(...listOrder("updatedAt", "desc"))
+    .limit(6);
+  if (!items.length) return [];
+
+  const surfaces = await db.select({
+    id: termSurfaces.id, termId: termSurfaces.termId, text: termSurfaces.text, kind: termSurfaces.kind,
+  }).from(termSurfaces)
+    .where(and(
+      inArray(termSurfaces.termId, items.map((item) => item.id)),
+      inArray(termSurfaces.kind, ["abbreviation", "alias"]),
+    ))
+    .orderBy(termSurfaces.kind, termSurfaces.text);
+  return items.map((item) => ({
+    ...item,
+    surfaces: surfaces.filter((s) => s.termId === item.id && s.text !== item.nameEn && s.text !== item.nameKo).slice(0, 3),
+  }));
+}
+
 export async function listTerms(params: ListParams): Promise<{ items: TermSummary[]; total: number }> {
   const db = getDb();
   const where = listFilters(params);

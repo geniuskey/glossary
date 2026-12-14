@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { surfaceKeys } from "@glossary/db";
 import { AppShell } from "@/components/app-shell";
+import { RecordTermView } from "@/components/recently-viewed-terms";
 import { CopyTermButton } from "@/components/copy-term-button";
 import { HelpTip } from "@/components/help-tip";
 import { MarkdownContent } from "@/components/markdown-content";
@@ -169,6 +170,7 @@ export async function TermDetailPage({
   return (
     // 위키 문서와 같은 이유로 윗줄에는 용어 이름 대신 영역 이름을 둔다(이름은 바로 아래 카드에 크게 있다).
     <AppShell user={user} title="용어">
+      <RecordTermView viewerId={user.id} id={term.id} name={displayName(term)} />
       <nav aria-label="현재 위치" className="mb-5 text-xs text-ink-3">
         <Link href="/sheet" className="link">
           시트

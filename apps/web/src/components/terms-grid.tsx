@@ -79,6 +79,7 @@ const DENSITY_KEY = "glossary.grid.density";
 
 /** 행 번호 + 체크박스 + 열기 버튼이 들어가는 왼쪽 고정 칸의 너비(px). */
 const GUTTER_W = 66;
+const MOBILE_WIDTHS: Partial<Record<ColumnKey, number>> = { nameEn: 112, nameKo: 130, definitionMd: 210 };
 /** 되돌리기 깊이. 표 편집은 한 번에 수십 칸이 바뀌므로 무한정 쌓으면 메모리가 는다. */
 const UNDO_LIMIT = 40;
 /** 한 번에 띄우는 PATCH 수. 붙여넣기 50줄을 한꺼번에 쏘면 커넥션 풀이 마른다. */
@@ -393,6 +394,24 @@ export function TermsGrid(props: TermsGridProps) {
     if (settleTimer.current) clearTimeout(settleTimer.current);
   }, []);
 
+  const [mobile, setMobile] = useState(false);
+  useLayoutEffect(() => {
+    const media = window.matchMedia("(max-width: 639px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  function widthOf(col: GridColumn): number {
+    if (resizing?.key === col.key) return resizing.width;
+    return widths[col.key] ?? (mobile ? MOBILE_WIDTHS[col.key] : undefined) ?? col.width;
+  }
+
+  // 사용자가 넓은 열을 맨 앞으로 옮겨도 좁은 화면을 고정 열이 덮지 않게 한다.
+  const firstColumn = columns[0];
+  const frozenKey = firstColumn && (!mobile || widthOf(firstColumn) <= 130) ? firstColumn.key : undefined;
+
   // 활성 셀로 포커스를 옮기고, sticky 머리글·고정 열을 뺀 실제 가시 영역 안에
   // 넣는다. scrollIntoView는 가려진 부분도 보인다고 판단해 직접 보정해야 한다.
   useLayoutEffect(() => {
@@ -405,8 +424,8 @@ export function TermsGrid(props: TermsGridProps) {
     const clip = scroller.getBoundingClientRect();
     const headerBottom = scroller.querySelector("thead th")?.getBoundingClientRect().bottom ?? clip.top;
     const frozenRight =
-      sel.focus.c === 0
-        ? clip.left
+      sel.focus.c === 0 || !frozenKey
+        ? clip.left + GUTTER_W
         : bodyRef.current?.querySelector<HTMLElement>(`[data-cell="${sel.focus.r}:0"]`)?.getBoundingClientRect()
             .right ?? clip.left;
     const delta = activeCellScrollDelta(
@@ -417,16 +436,11 @@ export function TermsGrid(props: TermsGridProps) {
         left: Math.max(clip.left, frozenRight),
         right: clip.right,
       },
-      { horizontal: sel.focus.c !== 0, gap: ACTIVE_CELL_GAP },
+      { horizontal: sel.focus.c !== 0 || !frozenKey, gap: ACTIVE_CELL_GAP },
     );
     if (delta.left !== 0) scroller.scrollLeft += delta.left;
     if (delta.top !== 0) scroller.scrollTop += delta.top;
-  }, [sel, editing]);
-
-  function widthOf(col: GridColumn): number {
-    if (resizing?.key === col.key) return resizing.width;
-    return widths[col.key] ?? col.width;
-  }
+  }, [sel, editing, frozenKey, mobile]);
 
   function pushToast(toast: Omit<Toast, "id">) {
     const id = (toastSeq.current += 1);
@@ -1209,7 +1223,6 @@ export function TermsGrid(props: TermsGridProps) {
   useEffect(() => {
     if (allPickRef.current) allPickRef.current.indeterminate = somePicked;
   }, [somePicked]);
-  const frozenKey = columns[0]?.key;
   const fixedTableWidth = GUTTER_W + columns.reduce((total, column) => total + widthOf(column), 0) + 1;
 
   return (
@@ -1348,7 +1361,7 @@ export function TermsGrid(props: TermsGridProps) {
                 >
                   <td
                     className={cx(
-                      "sticky left-0 z-20 border-b border-r border-line-strong px-2 align-middle",
+                      "sticky left-0 z-20 border-b border-r border-line-strong px-2 align-middle max-sm:px-1",
                       isFailed ? "bg-danger-soft" : isPicked ? "bg-brand-soft" : "bg-panel group-hover:bg-panel-2",
                     )}
                     style={scrolledX ? { boxShadow: "6px 0 8px -8px rgb(0 0 0 / 0.45)" } : undefined}
@@ -1385,7 +1398,8 @@ export function TermsGrid(props: TermsGridProps) {
                         <Link
                           href={props.canEdit ? `/edit/${row.slug}` : `/g/${row.slug}`}
                           title={props.canEdit ? "편집 페이지 열기" : "용어 상세 보기"}
-                          className="text-ink-3 opacity-0 transition hover:text-brand focus-visible:opacity-100 group-hover:opacity-100"
+                          aria-label={`${rowLabel(row)} ${props.canEdit ? "편집 페이지 열기" : "용어 상세 보기"}`}
+                          className="grid shrink-0 place-items-center text-ink-3 transition hover:text-brand focus-visible:opacity-100 group-hover:opacity-100 max-sm:h-[24px] max-sm:w-[24px] sm:opacity-0 [@media(hover:none)]:opacity-100"
                         >
                           <IconExpand />
                         </Link>
@@ -1964,37 +1978,37 @@ function GridToolbar(props: {
       onMouseDown={stop}
     >
       <div className="min-w-0 basis-full flex-1 overflow-x-auto xl:basis-0">
-        <div className="flex min-w-max items-center gap-1.5">
-          {props.toolbarLeading && <div className="shrink-0">{props.toolbarLeading}</div>}
-          <button type="button" className="btn-quiet btn-sm shrink-0" disabled={props.importDisabled} onClick={props.onImport} title="영문·한글 표 가져오기">가져오기</button>
+        <div className="flex items-center gap-1.5 max-sm:flex-wrap max-sm:gap-1 sm:min-w-max">
+          {props.toolbarLeading && <div className="min-w-0 max-sm:flex-1 sm:shrink-0">{props.toolbarLeading}</div>}
+          <button type="button" className="btn-quiet btn-sm shrink-0 max-sm:px-1" disabled={props.importDisabled} onClick={props.onImport} title="영문·한글 표 가져오기">가져오기</button>
 
           <button
             type="button"
-            className="btn-quiet btn-sm gap-1"
+            className="btn-quiet btn-sm gap-1 max-sm:w-[26px] max-sm:px-0"
             onClick={props.onUndo}
             disabled={!props.canUndo}
             title="되돌리기 (Ctrl+Z)"
           >
             <IconUndo />
-            되돌리기
+            <span className="max-sm:sr-only">되돌리기</span>
           </button>
           <button
             type="button"
-            className="btn-quiet btn-sm gap-1"
+            className="btn-quiet btn-sm gap-1 max-sm:w-[26px] max-sm:px-0"
             onClick={props.onRedo}
             disabled={!props.canRedo}
             title="다시하기 (Ctrl+Shift+Z)"
           >
             <IconUndo flip />
-            다시
+            <span className="max-sm:sr-only">다시</span>
           </button>
 
-          <span className="mx-1 h-4 w-px bg-line" />
+          <span className="mx-1 h-4 w-px bg-line max-sm:hidden" />
 
           <HelpTip text="헤더를 포함해 복사하면 열 이름으로 자동 연결해 새 용어로 가져옵니다. 헤더가 없으면 선택한 셀부터 붙여넣습니다." />
 
           {props.activeFilters.length > 0 && (
-            <div className="flex min-w-0 items-center gap-1" aria-label="현재 적용된 필터">
+            <div className="flex min-w-0 items-center gap-1 max-sm:basis-full max-sm:flex-wrap" aria-label="현재 적용된 필터">
               <span className="mr-0.5 font-medium text-ink-3">필터</span>
               {props.activeFilters.map((filter) => (
                 <Link
@@ -2018,7 +2032,7 @@ function GridToolbar(props: {
         {props.toolbarActions}
         <Menu
           // 390px에서 오른쪽 묶음이 두 줄로 접혀 도구줄만 세 줄(약 120px)이 됐다. 좁은 화면에서는
-          // "밀도"·"열 9/13"·"공유"로 줄여 한 줄에 둔다. 현재 값은 메뉴를 열면 보인다.
+          // "밀도"·"열 6/13"·"공유"로 줄여 한 줄에 둔다. 현재 값은 메뉴를 열면 보인다.
           label={<><span className="max-sm:hidden">{DENSITY_LABEL[props.density]} </span>밀도</>}
           open={props.menu === "density"}
           onToggle={() => props.setMenu(props.menu === "density" ? null : "density")}
@@ -2710,7 +2724,7 @@ function HeaderCell({
             "absolute right-1.5 top-1/2 z-20 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md transition-[opacity,background-color,color] hover:bg-panel focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/45",
             filter.value
               ? "bg-brand-soft text-brand opacity-100"
-              : "text-ink-3 opacity-0 group-hover/th:opacity-100",
+              : "text-ink-3 opacity-0 group-hover/th:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         >
           <FilterIcon />

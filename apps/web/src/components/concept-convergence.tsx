@@ -47,8 +47,8 @@ const EXAMPLES: readonly Example[] = [
 // 표기 칩이 카드 안 빈 자리(아직 개념 이름이 없는 위쪽)에 흩어져 있다가 제자리로
 // 모인다. 카드 밖으로 나가면 좁은 화면에서 가로 스크롤이 생긴다.
 const SCATTER = [
-  { x: 150, y: -150, r: -5 },
-  { x: -20, y: -205, r: 4 },
+  { x: 150, y: -120, r: -5 },
+  { x: -20, y: -155, r: 4 },
   { x: 30, y: -95, r: -3 },
 ] as const;
 
@@ -103,7 +103,7 @@ export function ConceptConvergence() {
       onBlur={() => setHovered(false)}
     >
       <div aria-hidden className="absolute -inset-3 -z-10 rounded-[1.25rem] border border-line/70 bg-panel-2/60" />
-      <figure className="relative overflow-hidden rounded-xl border border-line bg-panel p-6 shadow-raised sm:p-7">
+      <figure className="relative overflow-hidden rounded-xl border border-line bg-panel p-4 shadow-raised sm:p-5">
         <figcaption className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-2">
             <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />하나의 개념
@@ -112,21 +112,21 @@ export function ConceptConvergence() {
         </figcaption>
 
         <div
-          className="mt-6 min-h-[8.5rem]"
+          className="mt-3 min-h-[6.5rem]"
           style={{
             opacity: settled ? 1 : 0,
             transform: settled ? "none" : "translateY(6px)",
             transition: settled ? `opacity 500ms ease 420ms, transform 700ms ${EASE} 420ms` : "opacity 200ms ease",
           }}
         >
-          <p className="text-2xl font-bold tracking-[-0.03em] text-ink sm:text-[1.75rem]">{example.name}</p>
+          <p className="text-2xl font-bold tracking-[-0.03em] text-ink">{example.name}</p>
           <p className="mt-1 text-sm font-medium text-ink-2">{example.nameKo}</p>
-          <p className="mt-4 border-l-2 border-line-strong pl-3 text-sm leading-6 text-ink-2">{example.definition}</p>
+          <p className="mt-2 border-l-2 border-line-strong pl-3 text-sm leading-6 text-ink-2">{example.definition}</p>
         </div>
 
-        <div className="mt-5 border-t border-line pt-4">
+        <div className="mt-3 border-t border-line pt-2">
           <p className="text-[11px] text-ink-3">어떤 표기로 찾아도 여기로 모입니다</p>
-          <ul className="mt-2.5 flex flex-wrap gap-2">
+          <ul className="mt-1.5 flex flex-wrap gap-2">
             {example.surfaces.map((surface, slot) => {
               const offset = SCATTER[slot % SCATTER.length]!;
               return (
@@ -155,7 +155,7 @@ export function ConceptConvergence() {
         </div>
       </figure>
 
-      <div className="mt-4 flex items-center justify-center gap-3">
+      <div className="mt-2 flex items-center justify-center gap-3">
         <div className="flex items-center gap-1.5">
           {EXAMPLES.map((item, slot) => (
             <button

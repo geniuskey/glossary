@@ -13,6 +13,7 @@ import {
   listRelatedTerms,
   listTermRows,
   listTerms,
+  recentlyUpdatedTerms,
   termFacets,
   termNeedsContribution,
 } from "../src/lib/terms/query.js";
@@ -173,6 +174,25 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const id of ids) await db.delete(terms).where(eq(terms.id, id));
+});
+
+test("홈의 최근 용어는 시트의 최신 6개와 순서가 같고 추가 표기만 보여 준다", async () => {
+  const nameEn = `Home-${Date.now()}`;
+  const { term } = await createTerm({
+    nameEn, domain: [], definitionMd: "홈에 보이는 정의",
+    surfaces: [
+      { text: nameEn, lang: "en", kind: "abbreviation" },
+      { text: "다른 이름", lang: "ko", kind: "alias" },
+      { text: "금지된 이름", lang: "ko", kind: "forbidden" },
+    ],
+  }, null);
+  ids.push(term.id);
+  const recent = await recentlyUpdatedTerms();
+  const sheet = await listTerms({ page: 1, pageSize: 6, sort: "updatedAt", dir: "desc" });
+  expect(recent.map((item) => item.id)).toEqual(sheet.items.map((item) => item.id));
+  expect(recent.find((item) => item.id === term.id)).toMatchObject({
+    definitionMd: "홈에 보이는 정의", surfaces: [{ text: "다른 이름", kind: "alias" }],
+  });
 });
 
 test("슬러그로 상세를 조회한다", async () => {
