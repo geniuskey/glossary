@@ -3,6 +3,7 @@ import "server-only";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
+  apiKeys,
   duplicateReviewDecisions,
   termComments,
   termRelations,
@@ -33,8 +34,10 @@ import {
  * 적립을 같이 해야 하고, 하나라도 빠지면 경험치가 에러 없이 조용히 덜 쌓인다. 원천에서 세면
  * 과거 활동도 그대로 반영되고 규칙을 고치면 전원에게 소급된다.
  *
- * API 키로 만든 변경(author_id가 null)은 세지 않는다 — 에이전트가 키 하나로 수백 건을
- * 쓰면 그 키를 만든 사람이 순위를 독차지한다. 통계 화면의 사용자별 활동과 같은 기준이다.
+ * API 키로 만든 변경(author_id가 null, author_key_id/created_by_key_id만 있음)은 키를 만든
+ * 사람의 몫으로 센다. author_id만 보면 에이전트로 등록한 용어·위키 수백 건이 에러 없이
+ * 0 XP로 빠진다(실측: hermes 키 용어 757건·위키 460건이 순위에 없었다). 키 하나로 순위를
+ * 독차지하는 일은 종류별 일일 한도가 막는다. 키를 만든 사람이 없으면(삭제된 계정) 세지 않는다.
  */
 
 const TERM_SUBJECT_KINDS: readonly XpKind[] = ["term_create", "term_edit", "comment", "relation_propose", "relation_review", "duplicate_review"];
@@ -45,7 +48,7 @@ function kindList(kinds: readonly XpKind[]): SQL {
   return sql.join(kinds.map((kind) => sql`${kind}::text`), sql`, `);
 }
 
-function seoulDate(column: AnyPgColumn): SQL {
+function seoulDate(column: AnyPgColumn | SQL): SQL {
   return sql`(${column} at time zone 'Asia/Seoul')::date`;
 }
 
@@ -54,38 +57,55 @@ function seoulDate(column: AnyPgColumn): SQL {
  * userId를 주면 원천마다 먼저 거른다 — 일일 한도는 사용자별로 매기므로 미리 걸러도 결과가 같다.
  */
 function xpEventsCte(userId?: string): SQL {
-  const only = (column: AnyPgColumn) => (userId ? sql` and ${column} = ${userId}::uuid` : sql``);
+  const only = (column: AnyPgColumn | SQL) => (userId ? sql` and ${column} = ${userId}::uuid` : sql``);
   const rules = sql.join(XP_RULES.map((rule) => sql`(${rule.kind}::text, ${rule.xp}::int, ${rule.dailyCap}::int)`), sql`, `);
   return sql`
     xp_rules(kind, xp, daily_cap) as (values ${rules}),
-    xp_raw as (
-      select ${termRevisions.authorId} as user_id, 'term_create'::text as kind, ${termRevisions.createdAt} as at,
-        ${termRevisions.termId} as subject_id, null::uuid as subject2_id
+    xp_term_revisions as (
+      select coalesce(${termRevisions.authorId}, ${apiKeys.createdBy}) as user_id, ${termRevisions.termId} as term_id,
+        ${termRevisions.revisionNumber} as revision_number, ${termRevisions.createdAt} as created_at
       from ${termRevisions}
-      where ${termRevisions.authorId} is not null and ${termRevisions.revisionNumber} = 1${only(termRevisions.authorId)}
+      left join ${apiKeys} on ${termRevisions.authorId} is null and ${apiKeys.id} = ${termRevisions.authorKeyId}
+    ),
+    xp_wiki_revisions as (
+      select coalesce(${wikiPageRevisions.authorId}, ${apiKeys.createdBy}) as user_id, ${wikiPageRevisions.wikiPageId} as page_id,
+        ${wikiPageRevisions.revisionNumber} as revision_number, ${wikiPageRevisions.createdAt} as created_at
+      from ${wikiPageRevisions}
+      left join ${apiKeys} on ${wikiPageRevisions.authorId} is null and ${apiKeys.id} = ${wikiPageRevisions.authorKeyId}
+    ),
+    xp_relations as (
+      select coalesce(${termRelations.createdBy}, ${apiKeys.createdBy}) as user_id, ${termRelations.sourceTermId} as source_term_id,
+        ${termRelations.targetTermId} as target_term_id, ${termRelations.createdAt} as created_at
+      from ${termRelations}
+      left join ${apiKeys} on ${termRelations.createdBy} is null and ${apiKeys.id} = ${termRelations.createdByKeyId}
+    ),
+    xp_raw as (
+      select r.user_id, 'term_create'::text as kind, r.created_at as at, r.term_id as subject_id, null::uuid as subject2_id
+      from xp_term_revisions r
+      where r.user_id is not null and r.revision_number = 1${only(sql`r.user_id`)}
       union all
       -- 저장 버튼을 누를 때마다 리비전이 생긴다. 같은 용어를 하루에 열 번 고쳐도 한 번으로 센다.
-      select ${termRevisions.authorId}, 'term_edit', min(${termRevisions.createdAt}), ${termRevisions.termId}, null::uuid
-      from ${termRevisions}
-      where ${termRevisions.authorId} is not null and ${termRevisions.revisionNumber} > 1${only(termRevisions.authorId)}
-      group by ${termRevisions.authorId}, ${termRevisions.termId}, ${seoulDate(termRevisions.createdAt)}
+      select r.user_id, 'term_edit', min(r.created_at), r.term_id, null::uuid
+      from xp_term_revisions r
+      where r.user_id is not null and r.revision_number > 1${only(sql`r.user_id`)}
+      group by r.user_id, r.term_id, ${seoulDate(sql`r.created_at`)}
       union all
       select ${termComments.authorId}, 'comment', ${termComments.createdAt}, ${termComments.termId}, ${termComments.id}
       from ${termComments}
       where ${termComments.authorId} is not null and ${termComments.deletedAt} is null${only(termComments.authorId)}
       union all
-      select ${wikiPageRevisions.authorId}, 'wiki_create', ${wikiPageRevisions.createdAt}, ${wikiPageRevisions.wikiPageId}, null::uuid
-      from ${wikiPageRevisions}
-      where ${wikiPageRevisions.authorId} is not null and ${wikiPageRevisions.revisionNumber} = 1${only(wikiPageRevisions.authorId)}
+      select w.user_id, 'wiki_create', w.created_at, w.page_id, null::uuid
+      from xp_wiki_revisions w
+      where w.user_id is not null and w.revision_number = 1${only(sql`w.user_id`)}
       union all
-      select ${wikiPageRevisions.authorId}, 'wiki_edit', min(${wikiPageRevisions.createdAt}), ${wikiPageRevisions.wikiPageId}, null::uuid
-      from ${wikiPageRevisions}
-      where ${wikiPageRevisions.authorId} is not null and ${wikiPageRevisions.revisionNumber} > 1${only(wikiPageRevisions.authorId)}
-      group by ${wikiPageRevisions.authorId}, ${wikiPageRevisions.wikiPageId}, ${seoulDate(wikiPageRevisions.createdAt)}
+      select w.user_id, 'wiki_edit', min(w.created_at), w.page_id, null::uuid
+      from xp_wiki_revisions w
+      where w.user_id is not null and w.revision_number > 1${only(sql`w.user_id`)}
+      group by w.user_id, w.page_id, ${seoulDate(sql`w.created_at`)}
       union all
-      select ${termRelations.createdBy}, 'relation_propose', ${termRelations.createdAt}, ${termRelations.sourceTermId}, ${termRelations.targetTermId}
-      from ${termRelations}
-      where ${termRelations.createdBy} is not null${only(termRelations.createdBy)}
+      select rel.user_id, 'relation_propose', rel.created_at, rel.source_term_id, rel.target_term_id
+      from xp_relations rel
+      where rel.user_id is not null${only(sql`rel.user_id`)}
       union all
       -- 관계 행에는 마지막 검토자만 남는다. 나중에 다른 사람이 다시 검토하면 앞사람 몫은 넘어간다.
       select ${termRelations.reviewedBy}, 'relation_review', ${termRelations.reviewedAt}, ${termRelations.sourceTermId}, ${termRelations.targetTermId}

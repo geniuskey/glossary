@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { inArray } from "drizzle-orm";
-import { createDb, termComments, termRevisions, terms, users } from "@glossary/db";
+import { apiKeys, createDb, termComments, termRevisions, terms, users } from "@glossary/db";
 import { parseSeason } from "../src/lib/gamification/periods.js";
 import { getDailyXp, getGameProfile, getLeaderboard, listXpActivity } from "../src/lib/gamification/xp.js";
 
@@ -10,6 +10,7 @@ const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const termIds: string[] = [];
 let alice = "";
 let bob = "";
+const keyIds: string[] = [];
 
 async function makeTerm(index: number): Promise<string> {
   const [term] = await db.insert(terms).values({ slug: `xp-test-${suffix}-${index}`, nameEn: `XP Test ${index}` }).returning({ id: terms.id });
@@ -17,8 +18,14 @@ async function makeTerm(index: number): Promise<string> {
   return term!.id;
 }
 
-function revision(termId: string, revisionNumber: number, authorId: string | null, at: string) {
-  return { termId, revisionNumber, snapshot: {}, authorId, createdAt: new Date(at) };
+function revision(termId: string, revisionNumber: number, authorId: string | null, at: string, authorKeyId: string | null = null) {
+  return { termId, revisionNumber, snapshot: {}, authorId, authorKeyId, createdAt: new Date(at) };
+}
+
+async function makeKey(createdBy: string | null): Promise<string> {
+  const [key] = await db.insert(apiKeys).values({ name: "xp-test", prefix: `xp${keyIds.length}${suffix}`, keyHash: "x", createdBy }).returning({ id: apiKeys.id });
+  keyIds.push(key!.id);
+  return key!.id;
 }
 
 beforeAll(async () => {
@@ -42,36 +49,39 @@ beforeAll(async () => {
     revision(aliceTerms[1]!, 2, alice, "2001-03-06T10:00:00+09:00"),
     // UTC로는 3월 31일이지만 서울로는 4월 1일 00:30이다 — 4월 시즌이어야 한다.
     revision(aliceTerms[2]!, 2, alice, "2001-03-31T15:30:00Z"),
-    // API 키로 만든 리비전(author_id 없음)은 누구의 경험치도 아니다.
-    revision(aliceTerms[3]!, 2, null, "2001-03-05T12:00:00+09:00"),
+    // 키를 만든 사람이 없는(계정이 지워진) API 키 리비전은 누구의 경험치도 아니다.
+    revision(aliceTerms[3]!, 2, null, "2001-03-05T12:00:00+09:00", await makeKey(null)),
   ]);
   await db.insert(termComments).values([
     { termId: aliceTerms[0]!, authorId: alice, body: "의견", createdAt: new Date("2001-03-05T13:00:00+09:00") },
     { termId: aliceTerms[0]!, authorId: alice, body: "", createdAt: new Date("2001-03-05T13:01:00+09:00"), deletedAt: new Date("2001-03-05T13:02:00+09:00") },
   ]);
 
-  // 밥: 3월에 용어 2개 = 60 XP.
+  // 밥: 3월에 용어 2개 + 밥이 만든 API 키로 등록한 용어 1개 = 90 XP.
   const bobTerms = [await makeTerm(100), await makeTerm(101)];
   await db.insert(termRevisions).values(bobTerms.map((termId, index) => revision(termId, 1, bob, `2001-03-20T10:0${index}:00+09:00`)));
+  await db.insert(termRevisions).values(revision(await makeTerm(102), 1, null, "2001-03-21T10:00:00+09:00", await makeKey(bob)));
 });
 
 afterAll(async () => {
   if (termIds.length) await db.delete(terms).where(inArray(terms.id, termIds));
+  if (keyIds.length) await db.delete(apiKeys).where(inArray(apiKeys.id, keyIds));
   await db.delete(users).where(inArray(users.id, [alice, bob].filter(Boolean)));
 });
 
 test("월간 순위는 일일 한도·같은 날 편집 합치기·삭제 댓글·API 키 변경을 반영해 매긴다", async () => {
   const march = parseSeason("month", "2001-03", "2026-12-10");
   const board = await getLeaderboard("month", march, alice);
-  expect(board.entries.map((entry) => [entry.user.name, entry.rank, entry.xp])).toEqual([["XP 앨리스", 1, 625], ["XP 밥", 2, 60]]);
+  expect(board.entries.map((entry) => [entry.user.name, entry.rank, entry.xp])).toEqual([["XP 앨리스", 1, 625], ["XP 밥", 2, 90]]);
 
   const [first, second] = board.entries;
   expect(first!.standing).toMatchObject({ tier: "gold", division: 3, label: "골드 3" });
-  expect(second!.standing).toMatchObject({ tier: "iron", label: "아이언 2" });
+  expect(second!.standing).toMatchObject({ tier: "iron", label: "아이언 1" });
   expect(first!.previousRank).toBeNull();
   expect(first!.kinds.term_create).toEqual({ count: 25, xp: 600 });
   expect(first!.kinds.term_edit).toEqual({ count: 2, xp: 20 });
   expect(first!.kinds.comment).toEqual({ count: 1, xp: 5 });
+  expect(second!.kinds.term_create).toEqual({ count: 3, xp: 90 });
   // 레벨은 시즌이 아니라 누적(4월 편집 포함 635 XP)으로 정한다.
   expect(first!.level).toMatchObject({ level: 4, totalXp: 635 });
   expect(board.viewerLevel.totalXp).toBe(635);

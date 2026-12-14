@@ -395,7 +395,7 @@ function Rules({ kind }: { kind: SeasonKind }) {
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-            날짜는 서울 기준입니다. 한도를 넘긴 활동도 활동 내역에는 남지만 경험치는 0입니다. API 키로 만든 변경은 세지 않습니다.
+            날짜는 서울 기준입니다. 한도를 넘긴 활동도 활동 내역에는 남지만 경험치는 0입니다. API 키로 만든 변경은 그 키를 만든 사람의 경험치로 셉니다.
           </p>
         </div>
         <div>
