@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { waitForBlockedQuery } from "./wait-for-blocked-query";
+import { approvedRelations } from "@/lib/terms/relations";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import {
@@ -175,7 +177,7 @@ test("전체 번들이 용어·표기·옛 주소·위키·관계·분류를 같
   expect((await db.select().from(wikiPageTerms).where(eq(wikiPageTerms.wikiPageId, page.id))).map((r) => r.termId).sort())
     .toEqual([a.id, b.id].sort());
   expect(await db.select().from(termRelations).where(eq(termRelations.id, relation.id))).toEqual([
-    expect.objectContaining({ status: "approved", sourceRevision: null }),
+    expect.objectContaining({ status: "approved", sourceRevision: 1, targetRevision: 1 }),
   ]);
 
   const again = await applySyncBundle({ ...bundle, bundleId: randomUUID(), exportedAt: nextStamp() });
@@ -345,4 +347,42 @@ test("출처에서 사라진 용어로 이 서버에서 병합해 둔 용어도 
   const report = await applySyncBundle(bundleOf({}));
   expect(report.counts.terms.deleted).toBeGreaterThanOrEqual(2);
   expect(await db.select().from(terms).where(inArray(terms.id, [target.id, local.term.id]))).toHaveLength(0);
+});
+
+test("로컬 편집을 기다린 동기화 삭제는 커밋된 최신 용어와 위키 리비전을 보존한다", async () => {
+  const a = syncTerm();
+  const page = syncPage();
+  await applySyncBundle(bundleOf({ terms: [a], wikiPages: [page] }));
+  let deleting!: ReturnType<typeof applySyncBundle>;
+  await updateTerm(a.id, { definitionMd: "로컬 편집" }, null, 1, null, "updated", async (tx) => {
+    deleting = applySyncBundle(bundleOf({ wikiPages: [page] }), { localEdits: "keep" });
+    await waitForBlockedQuery(tx);
+  });
+  expect((await deleting).kept.map((i) => i.id)).toContain(a.id);
+  expect(await revisionsOf(a.id)).toHaveLength(2);
+
+  await db.transaction(async (tx) => {
+    await tx.update(wikiPages).set({ revision: 2, content: "로컬 편집" }).where(eq(wikiPages.id, page.id));
+    deleting = applySyncBundle(bundleOf({}), { localEdits: "keep" });
+    await waitForBlockedQuery(tx);
+  });
+  expect((await deleting).kept.map((i) => i.id)).toContain(page.id);
+  expect(await db.select().from(wikiPages).where(eq(wikiPages.id, page.id))).toHaveLength(1);
+});
+
+test("동기화한 관계는 양 끝의 승인 당시 리비전에만 유효하며 오래된 관계는 다시 내보내지 않는다", async () => {
+  const a = syncTerm(), b = syncTerm();
+  const relation = {
+    id: randomUUID(), sourceTermId: a.id, targetTermId: b.id, relationType: "related_to" as const,
+    confidence: 90, evidenceMd: null, createdAt: nextStamp(), reviewedAt: nextStamp(),
+  };
+  const full = () => bundleOf({ terms: [a, b], relations: [relation] });
+  await applySyncBundle(full());
+  expect(await approvedRelations(db, [a.id])).toHaveLength(1);
+  await updateTerm(a.id, { definitionMd: "바뀐 의미" }, null, 1);
+  await applySyncBundle(full(), { localEdits: "keep" });
+  expect(await approvedRelations(db, [a.id])).toHaveLength(0);
+  const exported = await buildSyncBundle({ mode: "full" });
+  expect(exported.manifest.relations).not.toHaveProperty(relation.id);
+  expect(exported.data.relations.map((r) => r.id)).not.toContain(relation.id);
 });

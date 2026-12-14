@@ -1,9 +1,10 @@
 import "server-only";
 
-import { and, asc, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { businessCategories, terms } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import { queueAllRagTerms, scheduleRagIndexing } from "@/lib/rag/indexer";
+import { recordCatalogChanges } from "./catalog-revisions";
 import { slugify } from "./slug";
 
 export interface BusinessCategoryOption {
@@ -167,33 +168,21 @@ export async function deleteBusinessCategory(
   key: string,
   allowInUse = false,
 ): Promise<"ok" | "not_found" | "in_use"> {
-  const db = getDb();
-  if (allowInUse) {
-    await db.update(terms).set({
-      category: sql`array_remove(${terms.category}, ${key})`,
-      updatedAt: new Date(),
-    }).where(sql`${key} = any(${terms.category})`);
-  }
-  const [deleted] = await db
-    .delete(businessCategories)
-    .where(and(
-      eq(businessCategories.key, key),
-      allowInUse ? undefined : notExists(
-        db.select({ id: terms.id }).from(terms).where(sql`${key} = any(${terms.category})`),
-      ),
-    ))
-    .returning({ key: businessCategories.key });
-  if (deleted) {
-    if (allowInUse) {
-      await queueAllRagTerms();
-      scheduleRagIndexing(8);
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('glossary_domain_catalog'))`);
+    const [category] = await tx.select().from(businessCategories).where(eq(businessCategories.key, key)).for("update");
+    if (!category) return "not_found" as const;
+    const usesCategory = sql`${key} = any(${terms.category})`;
+    if (!allowInUse) {
+      const [used] = await tx.select({ id: terms.id }).from(terms).where(usesCategory).limit(1);
+      if (used) return "in_use" as const;
+    } else {
+      const changed = await tx.update(terms).set({
+        category: sql`array_remove(${terms.category}, ${key})`,
+      }).where(usesCategory).returning({ id: terms.id });
+      await recordCatalogChanges(tx, changed, `업무 분류 삭제 · ${category.label}`);
     }
-    return "ok";
-  }
-  const [existing] = await db
-    .select({ key: businessCategories.key })
-    .from(businessCategories)
-    .where(eq(businessCategories.key, key))
-    .limit(1);
-  return existing ? "in_use" : "not_found";
+    await tx.delete(businessCategories).where(eq(businessCategories.key, key));
+    return "ok" as const;
+  });
 }

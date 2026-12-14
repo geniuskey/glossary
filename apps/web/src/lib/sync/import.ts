@@ -327,6 +327,16 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         untrack("relation", id);
       }
       const goneTermIds = trackedIds("term").filter((id) => !(id in bundle.manifest.terms));
+      // 리비전 확인과 삭제 사이에 들어온 로컬 편집을 잃지 않도록 먼저 잠근다.
+      // 병합과 같은 id 순서로 잠그고, 변경분 번들에서 생략된 병합 대상도 보호한다.
+      const affectedIds = new Set(goneTermIds);
+      for (const term of bundle.data.terms) {
+        affectedIds.add(term.id);
+        if (term.replacedById) affectedIds.add(term.replacedById);
+      }
+      for (const batch of chunks([...affectedIds].sort())) {
+        await tx.select({ id: terms.id }).from(terms).where(inArray(terms.id, batch)).orderBy(terms.id).for("update");
+      }
       const goneTermRevisions = await currentRevisions(goneTermIds);
       for (const id of goneTermIds) {
         const [local] = await tx.select({ slug: terms.slug, nameKo: terms.nameKo, nameEn: terms.nameEn }).from(terms).where(eq(terms.id, id));
@@ -342,7 +352,7 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         untrack("term", id);
       }
       for (const id of trackedIds("wiki_page").filter((id) => !(id in bundle.manifest.wikiPages))) {
-        const [local] = await tx.select({ slug: wikiPages.slug, title: wikiPages.title, revision: wikiPages.revision }).from(wikiPages).where(eq(wikiPages.id, id));
+        const [local] = await tx.select({ slug: wikiPages.slug, title: wikiPages.title, revision: wikiPages.revision }).from(wikiPages).where(eq(wikiPages.id, id)).for("update");
         if (local) {
           const modified = tracked.get(`wiki_page:${id}`)?.localRevision !== local.revision;
           if (modified && localEdits === "keep") {
@@ -534,7 +544,7 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
       const localPages = new Map<string, typeof wikiPages.$inferSelect>();
       const localPageTerms = new Map<string, string[]>();
       for (const batch of chunks(incomingPageIds)) {
-        for (const row of await tx.select().from(wikiPages).where(inArray(wikiPages.id, batch))) localPages.set(row.id, row);
+        for (const row of await tx.select().from(wikiPages).where(inArray(wikiPages.id, batch)).orderBy(wikiPages.id).for("update")) localPages.set(row.id, row);
         for (const row of await tx.select().from(wikiPageTerms).where(inArray(wikiPageTerms.wikiPageId, batch))) {
           localPageTerms.set(row.wikiPageId, [...(localPageTerms.get(row.wikiPageId) ?? []), row.termId]);
         }
@@ -645,6 +655,12 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
       }
 
       // ---- 관계: 양 끝 용어가 이 서버에 있어야 한다.
+      // 승인 기준은 출처 내용과 일치했던 로컬 리비전이다. 이후 로컬에서만
+      // 고친 용어는 다시 가져와도 그 편집까지 승인된 것으로 간주하지 않는다.
+      const syncedRevision = (id: string) => {
+        const entry = tracked.get(`term:${id}`);
+        return entry && entry.contentHash === bundle.manifest.terms[id] ? entry.localRevision : null;
+      };
       const localRelations = new Map<string, typeof termRelations.$inferSelect>();
       for (const batch of chunks(bundle.data.relations.map((r) => r.id))) {
         for (const row of await tx.select().from(termRelations).where(inArray(termRelations.id, batch))) localRelations.set(row.id, row);
@@ -655,6 +671,12 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         const label = `${incoming.relationType}: ${incoming.sourceTermId} → ${incoming.targetTermId}`;
         if (!existingTermIds.has(incoming.sourceTermId) || !existingTermIds.has(incoming.targetTermId)) {
           issue("conflicts", { type: "relation", id: incoming.id, label, reason: "연결된 용어가 이 서버에 없어 관계를 가져오지 않았습니다." });
+          continue;
+        }
+        const sourceRevision = syncedRevision(incoming.sourceTermId);
+        const targetRevision = syncedRevision(incoming.targetTermId);
+        if (!sourceRevision || !targetRevision) {
+          issue("conflicts", { type: "relation", id: incoming.id, label, reason: "승인 기준이 된 용어가 동기화되지 않아 관계를 가져오지 않았습니다." });
           continue;
         }
         const [sameTriple] = await tx.select({ id: termRelations.id }).from(termRelations).where(and(
@@ -674,12 +696,16 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
           status: "approved" as const,
           confidence: incoming.confidence,
           evidenceMd: incoming.evidenceMd,
-          sourceRevision: null,
-          targetRevision: null,
+          sourceRevision,
+          targetRevision,
           reviewedAt: incoming.reviewedAt ? new Date(incoming.reviewedAt) : null,
         };
         if (local) {
-          if (known?.contentHash === hash && local.status === "approved") { report.counts.relations.unchanged += 1; continue; }
+          if (known?.contentHash === hash && local.status === "approved"
+            && local.sourceRevision === sourceRevision && local.targetRevision === targetRevision) {
+            report.counts.relations.unchanged += 1;
+            continue;
+          }
           await tx.update(termRelations).set(values).where(eq(termRelations.id, incoming.id));
           report.counts.relations.updated += 1;
         } else {

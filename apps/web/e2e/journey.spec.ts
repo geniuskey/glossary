@@ -111,4 +111,16 @@ test("용어 등록부터 별칭 검색, 문서 점검과 이력 되돌리기까
   await page.goto(`/g/${slug}`);
   await expect(page.getByText(originalDefinition)).toBeVisible();
   await expect(page.getByText(updatedDefinition)).toHaveCount(0);
+
+  await page.goto(`/edit/${slug}`);
+  const definition = page.getByRole("textbox", { name: "한줄 정의", exact: true });
+  const korean = page.getByLabel("대표 국문 용어");
+  await expect(definition).toHaveValue(originalDefinition);
+  await korean.clear();
+  await definition.clear();
+  await page.getByRole("button", { name: "변경사항 저장" }).click();
+  await expect(page.getByText(/변경사항을 저장했습니다/)).toBeVisible();
+  await page.reload();
+  await expect(korean).toHaveValue("");
+  await expect(definition).toHaveValue("");
 });

@@ -43,9 +43,11 @@ function hasText(value?: string | null): boolean {
   return Boolean(value?.trim());
 }
 
+export const ABBREVIATION_PATTERN = /^[A-Z0-9][A-Z0-9+./-]{1,11}$/;
+
 function looksLikeAbbreviation(value?: string | null): boolean {
   const text = value?.trim() ?? "";
-  return /^[A-Z0-9][A-Z0-9+./-]{1,11}$/.test(text);
+  return ABBREVIATION_PATTERN.test(text);
 }
 
 export function resolveTermQualityProfile(term: CompletionSource): ResolvedTermQualityProfile {

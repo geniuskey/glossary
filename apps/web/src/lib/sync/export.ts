@@ -16,6 +16,7 @@ import {
   wikiPageTerms,
   type Db,
 } from "@glossary/db";
+import { usableRelationWhere } from "@/lib/terms/relation-revisions";
 import { APP_VERSION } from "@/lib/app-version";
 import { extractAttachmentHashes } from "@/lib/attachments/refs";
 import { getDb } from "@/lib/db";
@@ -105,9 +106,8 @@ export async function buildSyncBundle(options: BuildSyncBundleOptions): Promise<
       }).from(termRevisions).groupBy(termRevisions.termId),
       tx.select().from(wikiPages).orderBy(asc(wikiPages.id)),
       tx.select().from(wikiPageTerms).orderBy(asc(wikiPageTerms.termId)),
-      // AI가 제안만 한 관계는 이 서버의 검토 대기열이다. 받는 쪽은 리비전 번호가 달라
-      // 검토 기준(sourceRevision)이 의미를 잃으므로 승인된 관계만 보낸다.
-      tx.select().from(termRelations).where(eq(termRelations.status, "approved")).orderBy(asc(termRelations.id)),
+      // 그래프에서 쓰는 최신 승인 관계만 보낸다.
+      tx.select().from(termRelations).where(usableRelationWhere()).orderBy(asc(termRelations.id)),
       tx.select().from(domains).orderBy(asc(domains.sortOrder), asc(domains.key)),
       tx.select().from(businessCategories).orderBy(asc(businessCategories.sortOrder), asc(businessCategories.key)),
     ]);
@@ -213,7 +213,9 @@ export async function buildSyncBundle(options: BuildSyncBundleOptions): Promise<
     businessCategories: allCategories,
     terms: allTerms.filter((term) => changed("terms", term.id)),
     wikiPages: allPages.filter((page) => changed("wikiPages", page.id)),
-    relations: allRelations.filter((relation) => changed("relations", relation.id)),
+    // 양 끝 용어가 바뀐 뒤 같은 근거로 재승인하면 관계 자체의 해시는 그대로다.
+    relations: allRelations.filter((relation) => changed("relations", relation.id)
+      || changed("terms", relation.sourceTermId) || changed("terms", relation.targetTermId)),
     attachments: [] as SyncAttachment[],
   };
 

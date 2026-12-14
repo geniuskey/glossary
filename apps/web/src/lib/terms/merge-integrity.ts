@@ -13,8 +13,11 @@ type Executor = Db | Tx;
  * 없는 행이 조용히 생긴다. 원래 용어의 표기와 설명은 병합 때 이미 대표 용어로 옮겨졌으니,
  * 대표 용어를 지우면 거기 병합된 용어도 함께 지운다(사슬 전체, 순환이 있어도 멈춘다).
  */
-export async function deleteTermsWithMergedSources(db: Executor, ids: readonly string[]): Promise<string[]> {
+export async function deleteTermsWithMergedSources(db: Tx, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
+  // 병합도 대표 행을 잠근다. 앞선 병합이 커밋된 뒤 별도 쿼리에서 사슬을 읽어야
+  // 잠금을 기다리는 동안 추가된 원본까지 삭제 대상에 포함된다.
+  await db.select({ id: terms.id }).from(terms).where(inArray(terms.id, [...ids])).orderBy(terms.id).for("update");
   const idList = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
   const rows = await db.execute<{ id: string }>(sql`
     WITH RECURSIVE merged(id) AS (

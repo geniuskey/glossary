@@ -5,6 +5,7 @@ import { AiProviderError } from "@/lib/ai/provider";
 import type { AiRunContext } from "@/lib/ai/observability-values";
 import { getDb } from "@/lib/db";
 import { loadRagConfig, runtimeEmbeddingConfig, type RagDatabase } from "./config";
+import { requeueDocuments } from "./requeue";
 import { embedTexts } from "./provider";
 
 const MAX_EMBEDDING_BATCH = 96;
@@ -127,32 +128,11 @@ export function scheduleWikiRagIndexing(limit = 4): void {
 }
 
 /** Embedding 설정이 바뀌었을 때 공개 위키만 다시 색인한다. */
-export async function queueAllWikiPages(): Promise<number> {
-  const db = getDb();
-  const rows = await db.select({ id: wikiPages.id, revision: wikiPages.revision })
-    .from(wikiPages).where(eq(wikiPages.status, "published"));
-  if (rows.length === 0) return 0;
-  const now = new Date();
-  await db.insert(wikiRagIndexQueue).values(rows.map((row) => ({
-    wikiPageId: row.id,
-    revision: row.revision,
-    status: "queued" as const,
-    requestedAt: now,
-    startedAt: null,
-    finishedAt: null,
-    errorMessage: null,
-  }))).onConflictDoUpdate({
-    target: wikiRagIndexQueue.wikiPageId,
-    set: {
-      revision: sql.raw("excluded.revision"),
-      status: "queued",
-      requestedAt: now,
-      startedAt: null,
-      finishedAt: null,
-      errorMessage: null,
-    },
-  });
-  return rows.length;
+export async function queueAllWikiPages(db: RagDatabase = getDb()): Promise<number> {
+  return requeueDocuments(db, wikiRagIndexQueue.wikiPageId, sql`
+    select ${wikiPages.id}, ${wikiPages.revision} from ${wikiPages}
+    where ${wikiPages.status} = 'published'
+  `);
 }
 
 async function claimNextWikiJob(): Promise<WikiQueueRow | null> {

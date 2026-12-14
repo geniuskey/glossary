@@ -12,6 +12,7 @@ export interface SurfaceDraft {
   text: string;
   lang: string;
   kind: string;
+  caseSensitive?: boolean;
 }
 
 export interface TermFormState {
@@ -33,10 +34,10 @@ export interface TermFormState {
 
 export interface TermWritePayload {
   qualityProfile: TermQualityProfile;
-  nameEn?: string;
-  nameKo?: string;
-  fullNameEn?: string;
-  fullNameKo?: string;
+  nameEn?: string | null;
+  nameKo?: string | null;
+  fullNameEn?: string | null;
+  fullNameKo?: string | null;
   domain: string[];
   category: BusinessCategoryLiteral[];
   topic: string | null;
@@ -87,9 +88,8 @@ export function parseSurfaceBatch(input: string): string[] {
 
 /**
  * 폼 상태를 API 요청 바디로 변환한다.
- * - 빈 문자열(공백만 포함해도) 필드는 undefined로 보낸다 — 서버 스키마가
- *   `.optional()`이지 빈 문자열을 허용하는 게 아니라서, 빈 문자열을 그대로
- *   보내면 zod min(1)에 걸려 400이 난다(schema.ts의 nameEn/nameKo 등).
+ * - 생성 시 빈 필드는 생략한다. PATCH에서는 생략이 기존 값 유지를 뜻하므로
+ *   지운 이름은 null, 지운 정의와 본문은 빈 문자열로 보낸다.
  * - domain은 쉼표로 구분된 자유 텍스트 입력을 배열로 쪼갠다. 빈 조각은 버린다.
  * - 공백뿐인 표기(text)는 제거한다 — 서버가 어차피 거부하므로(R46) 클라이언트가
  *   먼저 걸러 헛된 왕복을 줄인다.
@@ -97,12 +97,13 @@ export function parseSurfaceBatch(input: string): string[] {
  *   페이로드에 키 자체가 없다 — 생성 요청에는 이 필드가 존재해서도 안 된다).
  */
 export function buildTermPayload(form: TermFormState, expectedRevision?: number): TermWritePayload {
+  const editing = expectedRevision !== undefined;
   const payload: TermWritePayload = {
     qualityProfile: form.qualityProfile,
-    nameEn: form.nameEn.trim() || undefined,
-    nameKo: form.nameKo.trim() || undefined,
-    fullNameEn: form.fullNameEn.trim() || undefined,
-    fullNameKo: form.fullNameKo.trim() || undefined,
+    nameEn: form.nameEn.trim() || (editing ? null : undefined),
+    nameKo: form.nameKo.trim() || (editing ? null : undefined),
+    fullNameEn: form.fullNameEn.trim() || (editing ? null : undefined),
+    fullNameKo: form.fullNameKo.trim() || (editing ? null : undefined),
     domain: form.domain
       .split(",")
       .map((d) => d.trim())
@@ -114,13 +115,13 @@ export function buildTermPayload(form: TermFormState, expectedRevision?: number)
     topic: normalizeTags(form.tags)[0] ?? null,
     tags: normalizeTags(form.tags),
     ownerId: form.ownerId || null,
-    definitionMd: form.definitionMd.trim() || undefined,
-    bodyMd: form.bodyMd.trim() || undefined,
+    definitionMd: form.definitionMd.trim() || (editing ? "" : undefined),
+    bodyMd: form.bodyMd.trim() || (editing ? "" : undefined),
     surfaces: form.surfaces
       .filter((s) => s.text.trim().length > 0)
       .map((s) => {
         const text = s.text.trim();
-        return { text, lang: inferSurfaceLang(text, s.lang), kind: s.kind };
+        return { ...s, text, lang: inferSurfaceLang(text, s.lang) };
       }),
   };
 

@@ -1,4 +1,5 @@
 import { z } from "zod/v3";
+import { getDb } from "@/lib/db";
 import { RAG_VECTOR_DIMENSIONS } from "@glossary/db";
 import { apiError, methodStubs, withApiErrors } from "@/lib/api-error";
 import { recordAuditEvent } from "@/lib/audit";
@@ -52,15 +53,18 @@ export const PATCH = withApiErrors(async (request: Request) => {
   if (isResponse(admin)) return admin;
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "RAG 검색 설정을 확인해 주세요.", 400, parsed.error.flatten());
-  const stored = await loadRagConfig();
-  const result = await saveRagConfig({ ...parsed.data, chatEnabled: parsed.data.chatEnabled ?? stored.chatEnabled }, admin.id);
+  // 설정만 바뀌고 재색인 요청이 빠지면 이전 모델의 벡터가 남는다.
+  const result = await getDb().transaction(async (tx) => {
+    const stored = await loadRagConfig(tx);
+    const saved = await saveRagConfig({ ...parsed.data, chatEnabled: parsed.data.chatEnabled ?? stored.chatEnabled }, admin.id, tx);
+    if (!saved.ok) return saved;
+    const queued = saved.row.enabled ? await queueAllRagTerms(tx) : 0;
+    const queuedMeetings = saved.row.enabled ? await queueAllMeetingDocuments(tx) : 0;
+    const queuedWikiPages = saved.row.enabled ? await queueAllWikiPages(tx) : 0;
+    return { ...saved, queued, queuedMeetings, queuedWikiPages };
+  });
   if (!result.ok) return apiError("validation_failed", result.problems[0] ?? "RAG 검색 설정을 확인해 주세요.", 400, { formErrors: result.problems });
-
-  // Embedding model, endpoint, chunking, and metadata changes all invalidate
-  // existing vectors. Queueing is durable; the dedicated worker drains it.
-  const queued = result.row.enabled ? await queueAllRagTerms() : 0;
-  const queuedMeetings = result.row.enabled ? await queueAllMeetingDocuments() : 0;
-  const queuedWikiPages = result.row.enabled ? await queueAllWikiPages() : 0;
+  const { queued, queuedMeetings, queuedWikiPages } = result;
   if (result.row.enabled) {
     scheduleRagIndexing(8);
     scheduleMeetingRagIndexing(8);

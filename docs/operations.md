@@ -359,13 +359,13 @@ bash scripts/restore.sh --force /srv/glossary-backups/glossary-20260828-030000.d
 
 - **관리자 화면:** 관리자 > 백업 · 동기화. 보내는 쪽에서 "전체 번들" 또는 "변경분"을 내려받고,
   받는 쪽에서 미리보기 → 반영한다.
-- **CLI (소스 설치):** `pnpm --filter @glossary/web exec tsx scripts/sync.ts <export|import|status>`
+- **CLI (소스 설치)** 서버 전용 모듈을 불러오려면 `pnpm --filter @glossary/web exec tsx --conditions=react-server scripts/sync.ts <export|import|status>`로 실행한다.
 - **CLI (Docker 설치):** worker 이미지에 들어 있다.
 
 ```bash
 # 보내는 쪽 — 처음 한 번은 전체, 이후는 변경분
 docker compose -f docker-compose.hub.yml run --rm -v "$PWD/sync-out:/sync" rag-worker \
-  node sync.mjs export --incremental --out /sync --label macstudio
+  node sync.mjs export --out /sync --label macstudio
 
 # 받는 쪽 — 폴더를 주면 안의 번들을 내보낸 순서대로 적용한다. --apply가 없으면 미리보기다.
 docker compose -f docker-compose.hub.yml run --rm -v "$PWD/sync-in:/sync" rag-worker \
@@ -383,6 +383,10 @@ docker compose -f docker-compose.hub.yml run --rm -v "$PWD/sync-in:/sync" rag-wo
 - 출처에서 삭제된 용어·문서는 받는 쪽에서도 지운다. **받는 쪽에서 직접 만든 항목은 건드리지 않는다.**
 - 받는 쪽에서 고친 항목은 출처가 그대로인 한 유지된다. 양쪽이 모두 바뀌면 기본은 출처 내용으로
   덮고(이력에서 되돌릴 수 있다), `--keep-local-edits`(화면의 "덮지 않음")면 남긴다.
+- 그래프와 AI 검색에 유효한 승인 관계만 내보낸다. 받는 쪽에서 연결된 용어를 고치면
+  그 관계는 다시 승인할 때까지 검색에 쓰이지 않는다. 이전 버전에서 가져온 관계의 승인
+  기준을 갱신하려면 양쪽 서버를 업데이트한 뒤 전체 번들을 새로 만들어 미리보기로 확인한다.
+  이때 출처에서 빠진 관계는 받는 쪽에서도 삭제 대상이 된다.
 - 주소(slug)가 받는 쪽의 다른 용어와 겹치면 그 항목만 건너뛰고 "충돌"로 보고한다.
 - 변경분 번들은 달라진 항목만 싣지만 전체 목록(manifest)은 항상 싣는다. 받는 쪽이 번들 하나를
   빠뜨려 manifest와 어긋나면 "누락"으로 보고하고 CLI는 종료 코드 2를 낸다. 이때 보내는 쪽에서

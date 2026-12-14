@@ -15,6 +15,7 @@ import { getDb } from "@/lib/db";
 import { getTermQualitySettings } from "@/lib/workspace/term-quality";
 import type { TermQualitySettings } from "@/lib/workspace/term-quality-values";
 import { DEFAULT_DIR, DEFAULT_SORT, type SortDir, type SortKey, type TermRow } from "./grid";
+import { incompleteTerm, mapping, missingContext, missingDefinition } from "./completion-sql";
 import { termCompletion, type TermCompletion } from "./completion";
 import { ownerDisplayLabelSql } from "./owners";
 
@@ -158,8 +159,26 @@ export async function termIdsBySlug(slugs: readonly string[]): Promise<Map<strin
   return ids;
 }
 
-export async function getTermByIdOrSlug(idOrSlug: string): Promise<TermDetail | null> {
-  const db = getDb();
+export function getTermByIdOrSlug(idOrSlug: string): Promise<TermDetail | null> {
+  return readTerm(getDb(), idOrSlug);
+}
+
+type Database = ReturnType<typeof getDb>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+// 본문·표기와 충돌 검사용 리비전을 같은 스냅샷에서 읽는다.
+export function getTermForEdit(slug: string) {
+  return getDb().transaction(async (tx) => {
+    const term = await readTerm(tx, slug);
+    if (!term) return null;
+    const [latest] = await tx.select({ revision: termRevisions.revisionNumber })
+      .from(termRevisions).where(eq(termRevisions.termId, term.id))
+      .orderBy(desc(termRevisions.revisionNumber)).limit(1);
+    return { term, expectedRevision: latest?.revision ?? 0 };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+async function readTerm(db: Database | Transaction, idOrSlug: string): Promise<TermDetail | null> {
   const identifier = decodeTermIdentifier(idOrSlug);
   const [term] = await db
     .select(detailColumns)
@@ -449,43 +468,13 @@ export interface TermFacets {
   needsContribution: number;
 }
 
-function missingDefinition(settings: TermQualitySettings) {
-  return sql`char_length(btrim(coalesce(${terms.definitionMd}, ''))) < ${Math.max(1, settings.definitionMinChars)}`;
-}
-function missingBody(settings: TermQualitySettings) {
-  return sql`char_length(btrim(coalesce(${terms.bodyMd}, ''))) < ${Math.max(1, settings.bodyMinChars)}`;
-}
-const missingContext = sql`cardinality(${terms.domain}) = 0 and cardinality(${terms.category}) = 0`;
-const missingFullName = sql`btrim(coalesce(${terms.fullNameEn}, '')) = '' and btrim(coalesce(${terms.fullNameKo}, '')) = ''`;
-function qualityBranches() {
-  const mapping = sql`not (${missingFullName})
-    and coalesce(${terms.nameEn}, ${terms.nameKo}, '') ~ '^[A-Z0-9][A-Z0-9+./-]{1,11}$'`;
-  const guidance = sql`false`;
-  const context = sql`not (${mapping})`;
-  return { mapping, context, guidance };
+function needsContributionFilter(settings: TermQualitySettings) {
+  return and(sql`${terms.replacedById} is null`, incompleteTerm(settings))!;
 }
 
-function incompleteTerm(settings: TermQualitySettings) {
-  const profile = qualityBranches();
-  const missingMeaning = sql`${missingFullName} and ${missingDefinition(settings)}`;
-  return sql`(
-    (${profile.mapping} and ${missingMeaning})
-    or (${profile.context} and (${missingDefinition(settings)} or ${missingContext}))
-    or (${profile.guidance} and (${missingDefinition(settings)} or ${missingContext} or ${missingBody(settings)}))
-  )`;
-}
-function needsContributionFilter(settings: TermQualitySettings) {
-  return and(sql`${terms.replacedById} is null`, or(eq(terms.status, "draft"), incompleteTerm(settings)))!;
-}
 function missingCount(settings: TermQualitySettings) {
-  const profile = qualityBranches();
-  const missingMeaning = sql`${missingFullName} and ${missingDefinition(settings)}`;
-  return sql<number>`(
-    case when ${profile.mapping} and ${missingMeaning} then 1 else 0 end
-    + case when (${profile.context} or ${profile.guidance}) and ${missingDefinition(settings)} then 1 else 0 end
-    + case when (${profile.context} or ${profile.guidance}) and ${missingContext} then 1 else 0 end
-    + case when ${profile.guidance} and ${missingBody(settings)} then 1 else 0 end
-  )`;
+  return sql<number>`case when ${mapping} then 0 else
+    (${missingDefinition(settings)})::int + (${missingContext})::int end`;
 }
 
 export interface ContributionTerm extends TermSummary {
@@ -513,11 +502,9 @@ export async function listContributionTerms(limit = 60, currentUserId?: string, 
     conditions.push(sql`strpos(lower(concat_ws(' ', ${terms.nameKo}, ${terms.nameEn}, ${terms.fullNameKo}, ${terms.fullNameEn}, ${terms.slug})), ${needle}) > 0`);
   }
   if (filters.category) conditions.push(arrayContains(terms.category, [filters.category]));
-  const profile = qualityBranches();
-  if (filters.missing === "meaning") conditions.push(sql`${profile.mapping} and ${missingFullName} and ${missingDefinition(settings)}`);
-  if (filters.missing === "definition") conditions.push(sql`(${profile.context} or ${profile.guidance}) and ${missingDefinition(settings)}`);
-  if (filters.missing === "context") conditions.push(sql`(${profile.context} or ${profile.guidance}) and ${missingContext}`);
-  if (filters.missing === "body") conditions.push(sql`${profile.guidance} and ${missingBody(settings)}`);
+  if (filters.missing === "definition") conditions.push(sql`not ${mapping} and ${missingDefinition(settings)}`);
+  if (filters.missing === "context") conditions.push(sql`not ${mapping} and ${missingContext}`);
+  if (filters.missing === "meaning" || filters.missing === "body") conditions.push(sql`false`);
   const needsContribution = and(...conditions)!;
   const ownerRank = currentUserId ? sql`case when ${terms.ownerId} = ${currentUserId} then 0 else 1 end` : sql`1`;
   const preferredRank = preferredTermId && !filters.preservePreferredOrder ? sql`case when ${terms.id} = ${preferredTermId} then 0 else 1 end` : sql`1`;

@@ -67,12 +67,7 @@ export interface RerankerRuntimeConfig extends RagEndpointRuntime {
   provider: RagRerankerProvider;
 }
 
-export function loadRagConfig(): Promise<RagConfigRow> {
-  return loadRagConfigInternal();
-}
-
-async function loadRagConfigInternal(): Promise<RagConfigRow> {
-  const db = getDb();
+export async function loadRagConfig(db: RagDatabase = getDb()): Promise<RagConfigRow> {
   const [row] = await db.select().from(ragConfig).where(eq(ragConfig.id, RAG_CONFIG_ID)).limit(1);
   if (row) return row;
   await db.insert(ragConfig).values({ id: RAG_CONFIG_ID }).onConflictDoNothing();
@@ -242,8 +237,9 @@ function mergeSecret(
 export async function saveRagConfig(
   input: RagConfigPatch,
   updatedBy: string,
+  db: RagDatabase = getDb(),
 ): Promise<{ ok: true; row: RagConfigRow } | { ok: false; problems: string[] }> {
-  const current = await loadRagConfig();
+  const current = await loadRagConfig(db);
   const touchesSecrets = input.embeddingApiKey !== undefined || input.rerankerApiKey !== undefined
     || input.embeddingCustomHeaders.length > 0 || input.rerankerCustomHeaders.length > 0
     || Boolean(current.embeddingApiKeyEncrypted || current.rerankerApiKeyEncrypted
@@ -293,7 +289,7 @@ export async function saveRagConfig(
     updatedBy,
     updatedAt: new Date(),
   };
-  const [saved] = await getDb().insert(ragConfig).values(values).onConflictDoUpdate({
+  const [saved] = await db.insert(ragConfig).values(values).onConflictDoUpdate({
     target: ragConfig.id,
     set: values,
   }).returning();

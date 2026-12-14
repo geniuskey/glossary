@@ -17,6 +17,7 @@ import {
 import { getDb } from "@/lib/db";
 import { AiProviderError } from "@/lib/ai/provider";
 import { loadRagConfig, runtimeEmbeddingConfig, type RagDatabase } from "./config";
+import { requeueDocuments } from "./requeue";
 import { embedTexts } from "./provider";
 import { RAG_VECTOR_DIMENSIONS } from "@glossary/db";
 import type { AiRunContext } from "@/lib/ai/observability-values";
@@ -177,38 +178,13 @@ export function scheduleRagIndexing(_limit = 8): void {
 }
 
 /** Requeues every non-merged term. Used after changing the embedding model/settings. */
-export async function queueAllRagTerms(): Promise<number> {
-  const db = getDb();
-  const rows = await db.select({
-    id: terms.id,
-    revision: sql<number>`coalesce(max(${termRevisions.revisionNumber}), 0)::int`,
-  }).from(terms)
-    .leftJoin(termRevisions, eq(termRevisions.termId, terms.id))
-    .where(sql`${terms.replacedById} is null`)
-    .groupBy(terms.id);
-  const pending = rows.filter((row) => row.revision > 0);
-  if (pending.length === 0) return 0;
-  const now = new Date();
-  await db.insert(ragIndexQueue).values(pending.map((row) => ({
-    termId: row.id,
-    revision: row.revision,
-    status: "queued" as const,
-    requestedAt: now,
-    startedAt: null,
-    finishedAt: null,
-    errorMessage: null,
-  }))).onConflictDoUpdate({
-    target: ragIndexQueue.termId,
-    set: {
-      revision: sql.raw("excluded.revision"),
-      status: "queued",
-      requestedAt: now,
-      startedAt: null,
-      finishedAt: null,
-      errorMessage: null,
-    },
-  });
-  return pending.length;
+export async function queueAllRagTerms(db: RagDatabase = getDb(), ids?: string[]): Promise<number> {
+  return requeueDocuments(db, ragIndexQueue.termId, sql`
+    select ${terms.id}, max(${termRevisions.revisionNumber})
+    from ${terms} join ${termRevisions} on ${termRevisions.termId} = ${terms.id}
+    where ${terms.replacedById} is null ${ids ? sql`and ${inArray(terms.id, ids)}` : sql``}
+    group by ${terms.id} having max(${termRevisions.revisionNumber}) > 0
+  `);
 }
 
 async function currentRevision(database: RagDatabase, termId: string): Promise<number> {

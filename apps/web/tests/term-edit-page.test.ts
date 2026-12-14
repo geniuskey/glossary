@@ -1,7 +1,11 @@
-import { eq } from "drizzle-orm";
+import { waitForBlockedQuery } from "./wait-for-blocked-query";
+import { getTermForEdit } from "@/lib/terms/query";
+import { buildTermPayload, type TermFormState } from "@/lib/terms/form-payload";
+import { termPatchSchema } from "@/lib/terms/schema";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
-import { createDb, terms, users } from "@glossary/db";
+import { createDb, terms, termRevisions, users } from "@glossary/db";
 import { hashPassword } from "../src/lib/auth/password.js";
 import { createSession, SESSION_COOKIE } from "../src/lib/auth/session.js";
 import { createTerm } from "../src/lib/terms/create.js";
@@ -140,4 +144,46 @@ test("관리자에게만 편집 폼의 삭제 권한을 넘긴다", async () => 
   const formElement = findElement(element, TermForm);
 
   expect((formElement!.props as { canDelete?: boolean }).canDelete).toBe(true);
+});
+
+test("표기 조회 중 커밋된 편집은 기존 폼의 리비전을 올리지 않는다", async () => {
+  const { term } = await createTerm({ nameEn: "Snapshot", domain: [], surfaces: [] }, null);
+  createdTermIds.push(term.id);
+  let reading!: ReturnType<typeof getTermForEdit>;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`lock table term_surfaces in access exclusive mode`);
+    reading = getTermForEdit(term.slug);
+    await waitForBlockedQuery(tx);
+    const [updated] = await tx.update(terms).set({ definitionMd: "다른 편집" }).where(eq(terms.id, term.id)).returning();
+    await tx.insert(termRevisions).values({ termId: term.id, revisionNumber: 2, snapshot: { term: updated, surfaces: [] } });
+  });
+  const edit = await reading;
+  expect(edit).toMatchObject({ expectedRevision: 1, term: { definitionMd: null } });
+  expect(await updateTerm(term.id, { bodyMd: "내 본문" }, null, edit!.expectedRevision))
+    .toMatchObject({ conflict: true, currentRevision: 2 });
+});
+
+test("편집 폼에서 지운 값과 별칭의 대소문자 구분 설정이 저장 후에도 유지된다", async () => {
+  const user = await makeUser();
+  await loginAs(user.id);
+  const { term } = await createTerm({
+    nameEn: "Clear fields", nameKo: "이름", fullNameEn: "Long", fullNameKo: "긴 이름",
+    definitionMd: "정의", bodyMd: "본문", domain: [],
+    surfaces: [{ text: "Foobar", lang: "en", kind: "alias", caseSensitive: true },
+      { text: "ABC", lang: "en", kind: "alias", caseSensitive: false }],
+  }, user.id);
+  createdTermIds.push(term.id);
+  const element = await EditTermPage({ params: Promise.resolve({ slug: term.slug }) });
+  const { initial } = findElement(element, TermForm)!.props as { initial: TermFormState & { expectedRevision: number } };
+  const payload = buildTermPayload({
+    ...initial, nameKo: "", fullNameEn: "", fullNameKo: "", definitionMd: "", bodyMd: " ",
+  }, initial.expectedRevision);
+  const { expectedRevision, ...patch } = termPatchSchema.parse(JSON.parse(JSON.stringify(payload)));
+  expect(await updateTerm(term.id, patch, user.id, expectedRevision)).toHaveProperty("term");
+  const edit = await getTermForEdit(term.slug);
+  expect(edit?.term).toMatchObject({ nameKo: null, fullNameEn: null, fullNameKo: null, definitionMd: "", bodyMd: "" });
+  expect(edit?.term.surfaces).toEqual(expect.arrayContaining([
+    expect.objectContaining({ text: "Foobar", caseSensitive: true }),
+    expect.objectContaining({ text: "ABC", caseSensitive: false }),
+  ]));
 });

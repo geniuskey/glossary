@@ -1,32 +1,22 @@
 import "server-only";
-import { and, arrayContains, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, arrayContains, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { aiReviewSuggestions, termRelations, termRevisions, terms, users } from "@glossary/db";
+import { aiReviewSuggestions, termRelations, terms, users } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import type { ManagedRelation, RelationPage, RelationStatus, RelationType } from "./relation-values";
+import { revisionFor, sourceRevision, targetRevision, usableRelationWhere } from "./relation-revisions";
+
+export { usableRelationWhere };
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 const source = alias(terms, "relation_source");
 const target = alias(terms, "relation_target");
-const revisionFor = (id: SQL) => sql<number>`(select coalesce(max(${termRevisions.revisionNumber}), 0)::int from ${termRevisions} where ${termRevisions.termId} = ${id})`;
-const sourceRevision = revisionFor(sql`${termRelations.sourceTermId}`);
-const targetRevision = revisionFor(sql`${termRelations.targetTermId}`);
 const relationVersion = sql<string>`${termRelations}.xmin::text`;
 
 export async function relationForDecision(id: string) {
   const [row] = await getDb().select({ relation: termRelations, version: relationVersion }).from(termRelations).where(eq(termRelations.id, id));
   return row;
-}
-
-// Both the graph and retrieval apply this predicate before expanding neighbors.
-// Legacy rows with no recorded revisions retain their existing eligibility.
-export function usableRelationWhere() {
-  return and(
-    eq(termRelations.status, "approved"),
-    sql`(${termRelations.sourceRevision} is null or ${termRelations.sourceRevision} = ${sourceRevision})`,
-    sql`(${termRelations.targetRevision} is null or ${termRelations.targetRevision} = ${targetRevision})`,
-  );
 }
 
 export async function approvedRelations(db: Db | Tx, termIds: string[], limit = 40, domain?: string) {

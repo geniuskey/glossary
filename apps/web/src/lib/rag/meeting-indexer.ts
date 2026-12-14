@@ -4,6 +4,7 @@ import { meetingDocuments, meetingRagDocuments, meetingRagIndexQueue, ragConfig,
 import { getDb } from "@/lib/db";
 import { AiProviderError } from "@/lib/ai/provider";
 import { loadRagConfig, runtimeEmbeddingConfig, type RagDatabase } from "./config";
+import { requeueDocuments } from "./requeue";
 import { embedTexts } from "./provider";
 import type { AiRunContext } from "@/lib/ai/observability-values";
 
@@ -130,32 +131,11 @@ export function scheduleMeetingRagIndexing(limit = 4): void {
 }
 
 /** Embedding 설정이 바뀌었을 때 활성 회의록도 같은 모델로 다시 색인한다. */
-export async function queueAllMeetingDocuments(): Promise<number> {
-  const db = getDb();
-  const rows = await db.select({ id: meetingDocuments.id, revision: meetingDocuments.revision })
-    .from(meetingDocuments).where(eq(meetingDocuments.status, "active"));
-  if (rows.length === 0) return 0;
-  const now = new Date();
-  await db.insert(meetingRagIndexQueue).values(rows.map((row) => ({
-    meetingDocumentId: row.id,
-    revision: row.revision,
-    status: "queued" as const,
-    requestedAt: now,
-    startedAt: null,
-    finishedAt: null,
-    errorMessage: null,
-  }))).onConflictDoUpdate({
-    target: meetingRagIndexQueue.meetingDocumentId,
-    set: {
-      revision: sql.raw("excluded.revision"),
-      status: "queued",
-      requestedAt: now,
-      startedAt: null,
-      finishedAt: null,
-      errorMessage: null,
-    },
-  });
-  return rows.length;
+export async function queueAllMeetingDocuments(db: RagDatabase = getDb()): Promise<number> {
+  return requeueDocuments(db, meetingRagIndexQueue.meetingDocumentId, sql`
+    select ${meetingDocuments.id}, ${meetingDocuments.revision} from ${meetingDocuments}
+    where ${meetingDocuments.status} = 'active'
+  `);
 }
 
 async function claimNextMeetingJob(): Promise<MeetingQueueRow | null> {

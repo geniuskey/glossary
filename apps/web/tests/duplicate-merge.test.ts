@@ -1,9 +1,10 @@
+import { waitForBlockedQuery } from "./wait-for-blocked-query";
 import { afterAll, expect, test } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { aiReviewSuggestions, aiReviewQueue, termRelations, terms, termRevisions } from "@glossary/db";
 import { getDb } from "../src/lib/db";
 import { createTerm } from "../src/lib/terms/create";
-import { updateTerm, currentRevisionNumber } from "../src/lib/terms/update";
+import { deleteTerm, updateTerm, currentRevisionNumber } from "../src/lib/terms/update";
 import { mergeTerms, mergedDestination } from "../src/lib/terms/merge";
 import { getTermByIdOrSlug, listContributionTerms, listPublishedTermRows } from "../src/lib/terms/query";
 import { lookupTerms } from "../src/lib/terms/lookup";
@@ -89,7 +90,6 @@ test("merged destination follows chains and stops on cycles instead of redirecti
 // replaced_by_id에는 FK가 없어 대표 용어만 지우면 원래 용어가 없는 id를 가리킨 채 남는다.
 // 병합된 용어라 검색·목록에서 빠지고 편집도 거부돼, 어느 화면에서도 고칠 수 없게 된다.
 test("deleting a merge target also deletes the terms merged into it, chains included", async () => {
-  const { deleteTerm } = await import("../src/lib/terms/update");
   const target = await term("DeleteTarget"), source = await term("DeleteSource"), older = await term("DeleteOlder"), bystander = await term("DeleteBystander");
   await mergeTerms(source.id, target.id, 1, 1, null, null);
   await getDb().update(terms).set({ replacedById: source.id }).where(eq(terms.id, older.id));
@@ -119,4 +119,17 @@ test("withFullNames attaches each candidate's full names without dropping or reo
     { id: named.id, slug: named.slug, fullNameEn: `Full Name Holder ${suffix}`, fullNameKo: "풀네임 보유" },
   ]);
   expect(await withFullNames([])).toEqual([]);
+});
+
+test("대표 용어 삭제는 진행 중인 병합이 커밋된 뒤 원본까지 찾는다", async () => {
+  const source = await term("ConcurrentSource"), target = await term("ConcurrentTarget");
+  let deleting!: Promise<boolean>;
+  await getDb().transaction(async (tx) => {
+    await tx.select().from(terms).where(inArray(terms.id, [source.id, target.id])).orderBy(terms.id).for("update");
+    await tx.update(terms).set({ replacedById: target.id }).where(eq(terms.id, source.id));
+    deleting = deleteTerm(target.id);
+    await waitForBlockedQuery(tx);
+  });
+  expect(await deleting).toBe(true);
+  expect(await getDb().select().from(terms).where(inArray(terms.id, [source.id, target.id]))).toEqual([]);
 });

@@ -1,15 +1,16 @@
 import "server-only";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { terms, workspaceSettings } from "@glossary/db";
 import { getDb } from "@/lib/db";
-import { queueAllRagTerms, scheduleRagIndexing } from "@/lib/rag/indexer";
-import { completionStatus, termCompletion } from "@/lib/terms/completion";
+import { queueAllRagTerms } from "@/lib/rag/indexer";
+import { computedStatus } from "@/lib/terms/completion-sql";
+import { termCompletion } from "@/lib/terms/completion";
 import { DEFAULT_HOME_CONTENT } from "./home-content-values";
 import { DEFAULT_TERM_QUALITY, type TermQualitySettings } from "./term-quality-values";
 
-export async function getTermQualitySettings(): Promise<TermQualitySettings> {
-  const [row] = await getDb()
+export async function getTermQualitySettings(db: Pick<ReturnType<typeof getDb>, "select"> = getDb()): Promise<TermQualitySettings> {
+  const [row] = await db
     .select({
       definitionMinChars: workspaceSettings.definitionMinChars,
       bodyMinChars: workspaceSettings.bodyMinChars,
@@ -22,43 +23,34 @@ export async function getTermQualitySettings(): Promise<TermQualitySettings> {
 }
 
 export async function saveTermQualitySettings(settings: TermQualitySettings, updatedBy: string): Promise<TermQualitySettings> {
-  const updatedAt = new Date();
-  const [saved] = await getDb()
-    .insert(workspaceSettings)
-    .values({
-      id: "default",
-      homeEyebrow: DEFAULT_HOME_CONTENT.eyebrow,
-      homeTitle: DEFAULT_HOME_CONTENT.title,
-      homeDescription: DEFAULT_HOME_CONTENT.description,
-      ...settings,
-      updatedBy,
-      updatedAt,
-    })
-    .onConflictDoUpdate({
-      target: workspaceSettings.id,
-      set: { ...settings, updatedBy, updatedAt },
-    })
-    .returning({
-      definitionMinChars: workspaceSettings.definitionMinChars,
-      bodyMinChars: workspaceSettings.bodyMinChars,
-    });
+  return getDb().transaction(async (tx) => {
+    const updatedAt = new Date();
+    const [saved] = await tx
+      .insert(workspaceSettings)
+      .values({
+        id: "default",
+        homeEyebrow: DEFAULT_HOME_CONTENT.eyebrow,
+        homeTitle: DEFAULT_HOME_CONTENT.title,
+        homeDescription: DEFAULT_HOME_CONTENT.description,
+        ...settings,
+        updatedBy,
+        updatedAt,
+      })
+      .onConflictDoUpdate({
+        target: workspaceSettings.id,
+        set: { ...settings, updatedBy, updatedAt },
+      })
+      .returning({
+        definitionMinChars: workspaceSettings.definitionMinChars,
+        bodyMinChars: workspaceSettings.bodyMinChars,
+      });
 
-  // 상태는 사용자 선택값이 아니라 기준 판정의 캐시다. 기준 자체가 바뀌면 기존
-  // 용어도 즉시 같은 규칙으로 다시 판정해야 목록·검색 노출이 서로 어긋나지 않는다.
-  const rows = await getDb().select().from(terms);
-  const idsByStatus = { draft: [] as string[], active: [] as string[] };
-  for (const row of rows) {
-    const status = completionStatus({ ...row, categories: row.category }, saved!);
-    if (row.status !== status) idsByStatus[status].push(row.id);
-  }
-  await Promise.all((['draft', 'active'] as const).map(async (status) => {
-    const ids = idsByStatus[status];
-    if (ids.length > 0) await getDb().update(terms).set({ status }).where(inArray(terms.id, ids));
-  }));
-  await queueAllRagTerms();
-  scheduleRagIndexing(8);
-
-  return saved!;
+    // 설정·상태 캐시·재색인 요청은 함께 반영한다.
+    const status = computedStatus(saved!);
+    await tx.update(terms).set({ status }).where(ne(terms.status, status));
+    await queueAllRagTerms(tx);
+    return saved!;
+  });
 }
 
 export interface TermQualityOverview {

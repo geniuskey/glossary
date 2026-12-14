@@ -1,5 +1,7 @@
 import { eq, or } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { completionStatus } from "@/lib/terms/completion";
+import { computedStatus } from "@/lib/terms/completion-sql";
 import { createDb, terms } from "@glossary/db";
 import { createTerm } from "../src/lib/terms/create.js";
 import { listClassificationReviewCandidates } from "../src/lib/terms/classification-review.js";
@@ -12,6 +14,7 @@ import {
   listTermRows,
   listTerms,
   termFacets,
+  termNeedsContribution,
 } from "../src/lib/terms/query.js";
 
 const db = createDb(process.env.DATABASE_URL_TEST!);
@@ -476,4 +479,24 @@ test("기여 목록 다음 페이지는 중복 없이 나머지 항목을 반환
   expect(second.items).toHaveLength(1);
   expect(second.items[0]!.id).not.toBe(first.items[0]!.id);
   expect(first.total).toBe(second.total);
+});
+
+test("정리 대기열과 저장 상태는 한영 대응·약어·정의 길이·분류를 같은 기준으로 판정한다", async () => {
+  const examples = [
+    { nameEn: "Database", nameKo: "데이터베이스" },
+    { nameEn: "A/B", fullNameEn: "Alpha Beta" },
+    { nameKo: "AI", fullNameKo: "인공지능" },
+    { nameEn: "Meaning", definitionMd: "  두글  ", category: ["test"] },
+    { nameEn: "Definition", definitionMd: "한글 세 글자" },
+    { nameEn: "Context only", domain: ["QA"], definitionMd: "\n\t\u3000" },
+    { nameEn: "Context", domain: ["QA"], definitionMd: "용어 뜻" },
+  ];
+  for (const example of examples) {
+    const { term } = await createTerm({ domain: [], surfaces: [], ...example }, null);
+    ids.push(term.id);
+    expect(await termNeedsContribution(term.id)).toBe(term.status === "draft");
+    const settings = { definitionMinChars: 3, bodyMinChars: 0 };
+    const [sqlResult] = await db.select({ status: computedStatus(settings) }).from(terms).where(eq(terms.id, term.id));
+    expect(sqlResult?.status).toBe(completionStatus({ ...term, categories: term.category }, settings));
+  }
 });
