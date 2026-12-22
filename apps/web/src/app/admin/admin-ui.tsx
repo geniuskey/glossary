@@ -120,21 +120,31 @@ export function AdminSaveBar({
   );
 }
 
-/** 화면 어디서 실행했든 결과가 보이도록 화면 아래 고정 위치에 띄우는 알림. */
+/**
+ * 화면 어디서 실행했든 결과가 보이도록 화면 아래 고정 위치에 띄우는 알림.
+ *
+ * 빈 여백을 함께 그린다. 여백이 없으면 끝까지 스크롤해도 마지막 행의 버튼이 알림 뒤에 남아
+ * 알림을 닫기 전에는 누를 수 없다. 알림이 없을 때도 남겨 두는 것은, 알림과 함께 사라지면
+ * 누르려던 행이 아래로 밀려 다른 버튼을 누르게 되기 때문이다.
+ */
 export function AdminToast({ message, onClose }: { message: AdminMessage; onClose: () => void }) {
-  if (!message) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[80] flex justify-center sm:inset-x-auto sm:right-6">
-      <div
-        role={message.kind === "bad" ? "alert" : "status"}
-        className={cx(
-          "pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg",
-          message.kind === "bad" ? "border-danger/35 bg-danger-soft text-danger" : "border-ok/35 bg-ok-soft text-ok",
-        )}
-      >
-        <span className="min-w-0 flex-1 leading-6">{message.text}</span>
-        <button type="button" onClick={onClose} className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded text-base leading-none opacity-70 hover:opacity-100" aria-label="알림 닫기">×</button>
-      </div>
-    </div>
+    <>
+      <div className="h-32" aria-hidden="true" />
+      {message && (
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[80] flex justify-center sm:inset-x-auto sm:right-6">
+          <div
+            role={message.kind === "bad" ? "alert" : "status"}
+            className={cx(
+              "pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg",
+              message.kind === "bad" ? "border-danger/35 bg-danger-soft text-danger" : "border-ok/35 bg-ok-soft text-ok",
+            )}
+          >
+            <span className="min-w-0 flex-1 leading-6">{message.text}</span>
+            <button type="button" onClick={onClose} className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded text-base leading-none opacity-70 hover:opacity-100" aria-label="알림 닫기">×</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

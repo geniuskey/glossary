@@ -42,6 +42,15 @@ test("관리자 화면에서 에이전트 키를 교체하고 재접속 후에�
   const row = page.getByRole("row").filter({ hasText: agentName });
   await expect(row).toContainText("키 1개");
   await expect(row.getByRole("option", { name: "관리자", exact: true })).toBeDisabled();
+  // 완료 알림은 화면 아래에 고정된다. 끝까지 스크롤해도 표의 마지막 행이 알림 뒤에 남아 버튼을
+  // 누를 수 없던 적이 있다. 클릭 성공 여부는 표의 가로 스크롤 위치에 좌우돼 CI에서만 실패했으므로
+  // 두 요소의 세로 위치를 직접 비교한다.
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.getByPlaceholder("이름·이메일·조직 검색…").fill(agentName);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const rotateBox = (await row.getByRole("button", { name: "키 교체" }).boundingBox())!;
+  const toastBox = (await page.getByRole("status").filter({ hasText: "에이전트 계정을 만들었습니다" }).boundingBox())!;
+  expect(rotateBox.y + rotateBox.height).toBeLessThanOrEqual(toastBox.y);
   page.on("dialog", (dialog) => dialog.accept());
   await row.getByRole("button", { name: "키 교체" }).click();
   await expect(tokenDisplay).not.toHaveText(originalToken);
