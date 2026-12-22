@@ -106,3 +106,42 @@ test("위키 API는 연결 용어와 함께 생성·조회·수정·검색을 �
   const publishedList = await listWiki(new Request("https://glossary.example.com/api/v1/wiki?status=published"));
   await expect(publishedList.json()).resolves.toMatchObject({ items: [expect.objectContaining({ id: createdBody.page.id, status: "published" })] });
 });
+
+test("편집을 연 뒤 다른 사람이 저장했거나 공개했으면 덮어쓰지 않는다", async () => {
+  identity.user = { id: userId, role: "admin" };
+  const send = (slug: string, body: unknown) => patchWiki(new Request("https://glossary.example.com/api/v1/wiki/slug", {
+    method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }), { params: Promise.resolve({ slug }) });
+  const created = await (await createWiki(new Request("https://glossary.example.com/api/v1/wiki", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: `경합 ${randomUUID()}`, content: "처음", status: "draft" }),
+  }))).json();
+  const { id, slug } = created.page;
+  wikiIds.push(id);
+
+  expect((await send(slug, { content: "먼저 저장", expectedRevision: 1 })).status).toBe(200);
+  const stale = await send(slug, { content: "늦은 저장", expectedRevision: 1 });
+  expect(stale.status).toBe(409);
+  expect((await stale.json()).error).toMatchObject({ code: "revision_conflict" });
+  // 바뀐 것이 없는 저장은 리비전을 만들지 않는다.
+  expect((await (await send(slug, { content: "먼저 저장", expectedRevision: 2 })).json()).page.revision).toBe(2);
+
+  expect((await send(slug, { status: "published", expectedRevision: 2 })).status).toBe(200);
+  identity.user = { id: userId, role: "editor" };
+  expect((await send(slug, { content: "승인 없는 수정" })).status).toBe(403);
+  // 초안으로 바꾸는 저장도 공개본을 내리는 상태 변경이다.
+  expect((await send(slug, { content: "승인 없는 수정", status: "draft" })).status).toBe(403);
+  const [page] = await db.select().from(wikiPages).where(eq(wikiPages.id, id));
+  expect(page).toMatchObject({ content: "먼저 저장", revision: 3, status: "published" });
+});
+
+test("편집자는 초안만 저장하고, 관리자는 모든 상태를 바꾼다", async () => {
+  const { canSaveWikiPage } = await import("../src/lib/wiki/permissions.js");
+  expect(canSaveWikiPage(false, "draft")).toBe(true);
+  expect(canSaveWikiPage(false, "draft", "published")).toBe(false);
+  for (const status of ["published", "archived"] as const) {
+    expect(canSaveWikiPage(false, status)).toBe(false);
+    expect(canSaveWikiPage(false, status, "draft")).toBe(false);
+    expect(canSaveWikiPage(true, status, "draft")).toBe(true);
+  }
+});

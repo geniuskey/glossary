@@ -323,17 +323,25 @@ test("withApiErrors는 원시 예외 대신 안전한 오류 메타데이터만 
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {
     const err = new Error("DB_PASSWORD=hunter2 (config at /secret/internal/path.ts:42)") as Error & { code: string };
-    err.code = "22021";
+    err.code = "08006";
     await withApiErrors(async () => {
       throw err;
     })();
 
-    expect(log).toHaveBeenCalledWith("[api-error]", { name: "Error", code: "22021" });
+    expect(log).toHaveBeenCalledWith("[api-error]", { name: "Error", code: "08006" });
     expect(JSON.stringify(log.mock.calls)).not.toContain("hunter2");
     expect(JSON.stringify(log.mock.calls)).not.toContain("/secret/internal/path.ts");
   } finally {
     log.mockRestore();
   }
+});
+
+test.each(["22021", "22P05"])("저장할 수 없는 문자(SQLSTATE %s)는 드라이버 예외가 감싸져 있어도 400으로 답한다", async (code) => {
+  const res = await withApiErrors(async () => {
+    throw new Error("Failed query", { cause: Object.assign(new Error("invalid byte sequence"), { code }) });
+  })();
+  expect(res.status).toBe(400);
+  expect((await res.json()).error.code).toBe("validation_failed");
 });
 
 // R35(c): try/catch 자체가 통째로 빠지는 회귀. 위 테스트는 그 경우 await가 그대로

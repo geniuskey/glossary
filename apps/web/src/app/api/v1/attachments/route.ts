@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { attachments } from "@glossary/db";
 import { apiError, methodStubs, withApiErrors } from "@/lib/api-error";
 import { isResponse, requireAuth } from "@/lib/auth/require";
@@ -57,7 +58,7 @@ export const POST = withApiErrors(async (request: Request) => {
 
   const originalFilename = safeOriginalFilename(file.name);
   const uploadedBy = auth.kind === "user" ? auth.user.id : null;
-  const inserted = await getDb()
+  const [saved] = await getDb()
     .insert(attachments)
     .values({
       sha256: image.sha256,
@@ -71,8 +72,10 @@ export const POST = withApiErrors(async (request: Request) => {
       originalBytes: file.size,
       uploadedBy,
     })
-    .onConflictDoNothing({ target: attachments.sha256 })
-    .returning({ id: attachments.id });
+    // 같은 이미지를 다시 올리면 보존 기간을 새로 센다. 그대로 두면 30일 전에 올렸던 미사용
+    // 이미지를 새 글에 붙인 직후, 저장하기 전에 보존 정리가 지워 깨진 이미지가 남는다.
+    .onConflictDoUpdate({ target: attachments.sha256, set: { createdAt: new Date() } })
+    .returning({ inserted: sql<boolean>`(xmax = 0)` });
 
   return Response.json(
     {
@@ -84,6 +87,6 @@ export const POST = withApiErrors(async (request: Request) => {
       height: image.height,
       originalFilename,
     },
-    { status: inserted.length > 0 ? 201 : 200 },
+    { status: saved?.inserted ? 201 : 200 },
   );
 });

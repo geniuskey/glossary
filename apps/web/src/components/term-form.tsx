@@ -363,7 +363,10 @@ export function TermForm({
 
     const body = await res.json().catch(() => null);
     const outcome = interpretResponse(res.status, res.ok, body);
-    setSaving(false);
+    // 새 용어를 만들고 상세 화면으로 넘어가는 동안은 잠가 둔다. 먼저 풀면 그 사이의 두 번째
+    // 제출이 같은 용어를 하나 더 만든다.
+    const leaving = outcome.kind === "success" && editSlug === undefined && outcome.warnings.length === 0;
+    if (!leaving) setSaving(false);
 
     if (outcome.kind === "success") {
       if (editSlug !== undefined) {

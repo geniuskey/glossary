@@ -56,6 +56,8 @@ export function ClassificationReviewPanel({
   const [autoProgress, setAutoProgress] = useState<AutoProgress>({ active: false, total: 0, completed: 0 });
   const generatingRef = useRef(new Set<string>());
   const handledRef = useRef(new Set<string>());
+  // 추천이 도는 동안 사람이 직접 고른 행. 늦게 온 추천이 그 선택을 덮지 않게 한다.
+  const touchedRef = useRef(new Set<string>());
   const isDomain = kind === "domain";
   const label = isDomain ? "도메인" : "업무 분류";
   const options = isDomain ? domainOptions : categoryOptions;
@@ -79,6 +81,7 @@ export function ClassificationReviewPanel({
   }
 
   function updateSelection(termId: string, selected: string[]): void {
+    touchedRef.current.add(termId);
     setSelectedValues((items) => ({ ...items, [termId]: selected }));
     setErrors((items) => {
       const next = { ...items };
@@ -91,6 +94,7 @@ export function ClassificationReviewPanel({
     if (!aiAvailable || generatingRef.current.has(candidate.id) || isSaving(candidate.id)) return;
     if (skipHandled && handledRef.current.has(candidate.id)) return;
     generatingRef.current.add(candidate.id);
+    if (announce) touchedRef.current.delete(candidate.id);
     setGeneratingIds((items) => items.includes(candidate.id) ? items : [...items, candidate.id]);
     setErrors((items) => {
       const next = { ...items };
@@ -122,7 +126,7 @@ export function ClassificationReviewPanel({
         delete next[candidate.id];
         return next;
       });
-      setSelectedValues((items) => ({ ...items, [candidate.id]: values }));
+      if (!touchedRef.current.has(candidate.id)) setSelectedValues((items) => ({ ...items, [candidate.id]: values }));
       if (announce) setMessage({ kind: "ok", text: `‘${candidate.name}’의 AI 추천을 준비했습니다. 내용을 확인한 뒤 승인해 주세요.` });
     } catch (error) {
       setErrors((items) => ({ ...items, [candidate.id]: error instanceof Error ? error.message : "AI 추천을 준비하지 못했습니다." }));
@@ -165,6 +169,7 @@ export function ClassificationReviewPanel({
 
   function discardSuggestion(candidate: ClassificationReviewCandidate): void {
     handledRef.current.delete(candidate.id);
+    touchedRef.current.delete(candidate.id);
     setNoSuggestionIds((items) => ({ ...items, [candidate.id]: true }));
     setSuggestions((items) => ({ ...items, [candidate.id]: null }));
     setSelectedValues((items) => ({ ...items, [candidate.id]: [] }));

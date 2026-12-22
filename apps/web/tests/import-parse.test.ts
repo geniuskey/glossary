@@ -215,3 +215,29 @@ test("가져오기 도메인은 모양만 다른 값(NFD·대소문자)도 분�
   expect(errors).toEqual([]);
   expect(rows[0]?.domain).toEqual(["일반", "ISP"]);
 });
+
+test("오류·수식·링크·날짜 셀이 [object Object]로 들어오지 않는다", async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("glossary");
+  ws.addRow(["name_en", "name_ko", "full_name_en", "definition", "aliases"]);
+  ws.addRow([
+    "AE",
+    { error: "#N/A" },
+    { formula: "A1&B1" },
+    { text: { richText: [{ text: "노출 " }, { text: "문서" }] }, hyperlink: "https://example.com" },
+    new Date(Date.UTC(2026, 0, 2)),
+  ] as ExcelJS.CellValue[]);
+  const { rows } = await parseGlossaryWorkbook((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+  expect(rows[0]).toMatchObject({ nameEn: "AE", definitionMd: "노출 문서", aliases: ["2026-01-02"] });
+  expect(rows[0]!.nameKo ?? "").toBe("");
+  expect(JSON.stringify(rows)).not.toContain("object Object");
+});
+
+test("업무 분류를 키와 화면 이름 모두로 받는다", async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("glossary");
+  ws.addRow(["name_en", "category"]);
+  for (const name of ["quality", "품질", "Quality Control", "없는 분류"]) ws.addRow([`T ${name}`, name]);
+  const { rows } = await parseGlossaryWorkbook((await wb.xlsx.writeBuffer()) as ArrayBuffer, [{ key: "quality", label: "품질", labelEn: "Quality Control" }]);
+  expect(rows.map((row) => row.category)).toEqual(["quality", "quality", "quality", undefined]);
+});

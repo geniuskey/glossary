@@ -87,3 +87,14 @@ test("이미지가 아닌 파일은 400으로 거부한다", async () => {
   expect(response.status).toBe(400);
   expect((await response.json()).error.code).toBe("validation_failed");
 });
+
+test("중간에 잘린 이미지는 500이 아니라 400이다", async () => {
+  const token = await makeKey(["write"]);
+  const noise = Buffer.from(Array.from({ length: 64 * 64 * 3 }, (_, index) => (index * 7_919) % 256));
+  const png = await sharp(noise, { raw: { width: 64, height: 64, channels: 3 } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([arrayBufferOf(png.subarray(0, Math.floor(png.length / 2)))], "cut.png", { type: "image/png" }));
+  const response = await uploadImage(new Request("http://x/api/v1/attachments", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.message).toEqual(expect.any(String));
+});

@@ -102,7 +102,7 @@ export async function filterClassificationReviewCandidates(
 export async function countFieldGaps(): Promise<{ definition: number; domain: number; category: number }> {
   const [row] = await getDb()
     .select({
-      definition: sql<number>`count(*) filter (where btrim(coalesce(${terms.bodyMd}, '')) <> '' and btrim(coalesce(${terms.definitionMd}, '')) = '')::int`,
+      definition: sql<number>`count(*) filter (where ${terms.replacedById} is null and btrim(coalesce(${terms.bodyMd}, '')) <> '' and btrim(coalesce(${terms.definitionMd}, '')) = '')::int`,
       domain: sql<number>`count(*) filter (where ${terms.replacedById} is null and cardinality(${terms.domain}) = 0)::int`,
       category: sql<number>`count(*) filter (where ${terms.replacedById} is null and cardinality(${terms.category}) = 0)::int`,
     })

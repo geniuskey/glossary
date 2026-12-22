@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, arrayContains, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { meetingDocuments, meetingRagDocuments, meetingRagIndexQueue } from "@glossary/db";
-import { getDb } from "@/lib/db";
+import { searchNearest } from "./nearest";
 import { AiProviderError } from "@/lib/ai/provider";
 import type { AiRunContext } from "@/lib/ai/observability-values";
 import { loadRagConfig, runtimeEmbeddingConfig, runtimeRerankerConfig } from "./config";
@@ -57,7 +57,7 @@ export async function searchMeetingRag(query: string, options: MeetingSearchOpti
   const useReranker = options.rerank ?? config.rerankerEnabled;
   const candidateLimit = Math.min(100, useReranker ? Math.max(topK * 4, 20) : topK);
   const distance = sql<number>`${meetingRagDocuments.embedding} <=> ${vectorParameter(queryEmbedding)}`;
-  const rows = await getDb().select({
+  const rows = await searchNearest((db) => db.select({
     id: meetingRagDocuments.id,
     meetingDocumentId: meetingDocuments.id,
     title: meetingDocuments.title,
@@ -87,7 +87,7 @@ export async function searchMeetingRag(query: string, options: MeetingSearchOpti
       sql`${meetingRagDocuments.revision} = ${meetingDocuments.revision}`,
     ))
     .orderBy(asc(distance))
-    .limit(candidateLimit);
+    .limit(candidateLimit));
 
   let ordered: Array<MeetingSearchHit & { rank?: number }> = rows.map((row) => ({
     id: row.id,

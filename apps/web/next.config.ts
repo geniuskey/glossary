@@ -82,6 +82,10 @@ const config: NextConfig = {
   // standalone 번들에 packages/*가 포함된다.
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@glossary/db", "@glossary/engine"],
+  // exceljs가 끌어오는 unzipper 0.12+는 설치되지 않은 선택 의존성
+  // @aws-sdk/client-s3를 함수 안에서 require한다. Turbopack은 그 호출이 실행되지
+  // 않아도 해석하려다 빌드를 멈추므로 번들하지 않고 node_modules에서 읽는다.
+  serverExternalPackages: ["exceljs"],
 };
 
 export default config;

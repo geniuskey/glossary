@@ -36,5 +36,17 @@
     "vite": "^8",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "vitepress>vite": "^6.4.6",
+      "@vitejs/plugin-vue>vite": "^6.4.6",
+      "@esbuild-kit/core-utils>esbuild": "^0.28.2",
+      "exceljs>unzipper": "^0.12.5",
+      "exceljs>uuid": "^11.1.1",
+      "hast-util-from-html>parse5": "^8.1.1",
+      "rehype-katex>katex": "^0.19.1",
+      "micromark-extension-math>katex": "^0.19.1"
+    }
   }
 }

@@ -161,7 +161,7 @@ test("로그인한 사용자로 생성하면 리비전의 author_key_id는 null�
 // P7(re-review): `withApiErrors`를 라우트에서 벗겨내도 77개 테스트가 전부 그린이었다.
 // 이 라우트에서 예외가 던져지는 경로를 아무도 실행하지 않았기 때문이다. 모킹 대신
 // 실제 코드 경로로 진짜 예외를 만든다 — Postgres의 text 타입은 NUL 바이트를 저장할
-// 수 없어서(22021) insert가 던진다. zod는 통과시키므로 400이 아니라 500으로 가야 한다.
+// 수 없어서(22021) insert가 던진다. zod는 통과시키므로 withApiErrors가 400으로 바꿔 줘야 한다.
 test("저장 중 예외가 나도 본문 없는 500이 아니라 JSON 에러 규약을 지킨다 (P7)", async () => {
   const { token } = await makeKeyRow(["write"]);
   const res = await termsPost(
@@ -171,10 +171,10 @@ test("저장 중 예외가 나도 본문 없는 500이 아니라 JSON 에러 규
     ),
   );
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 
@@ -248,17 +248,16 @@ test("존재하지 않는 슬러그로 상세 조회하면 404 term_not_found", 
 // 전부 그린이었다고 지적했다 — GET에서 예외가 던져지는 경로를 아무도 실행하지
 // 않았기 때문이다. P7과 동일한 패턴: 모킹 없이, ?q= 값에 NUL 바이트를 실어
 // termSurfaces.normLoose와의 eq() 바인드 파라미터로 흘려보내면 Postgres가
-// 22021(invalid byte sequence)을 던진다. zod 같은 앞단 검증이 없는 경로이므로
-// 400이 아니라 500으로 가야 하고, 본문 없는 500이 아니라 JSON 에러 규약을
-// 지켜야 한다.
-test("목록 조회 중 예외가 나도 본문 없는 500이 아니라 JSON 에러 규약을 지킨다 (R58)", async () => {
+// 22021(invalid byte sequence)을 던진다. 입력 탓이므로 withApiErrors가
+// 400으로 바꾸고, 본문은 JSON 에러 규약을 지켜야 한다.
+test("목록 조회 중 DB가 입력을 거부하면 JSON 에러 규약의 400으로 답한다 (R58)", async () => {
   const { token } = await makeKeyRow(["read"]);
   const res = await termsGet(getRequest(`/api/v1/terms?q=${encodeURIComponent("nul\u0000byte")}`, token));
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 
@@ -272,10 +271,10 @@ test("상세 조회 중 예외가 나도 본문 없는 500이 아니라 JSON 에
     params: Promise.resolve({ idOrSlug: "nul\u0000byte" }),
   });
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 
@@ -578,10 +577,10 @@ test("patch 중 예외가 나도 본문 없는 500이 아니라 JSON 에러 규�
     params: Promise.resolve({ idOrSlug: term.slug }),
   });
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 
@@ -594,10 +593,10 @@ test("delete 중 예외가 나도 본문 없는 500이 아니라 JSON 에러 규
     params: Promise.resolve({ idOrSlug: "nul byte" }),
   });
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 
@@ -608,10 +607,10 @@ test("리비전 조회 중 예외가 나도 본문 없는 500이 아니라 JSON 
     params: Promise.resolve({ idOrSlug: "nul byte" }),
   });
 
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   await expect(res.json()).resolves.toEqual({
-    error: { code: "internal_error", message: "서버 오류가 발생했습니다." },
+    error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." },
   });
 });
 

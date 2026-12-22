@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { workspaceSettings, type WorkspaceMenuSettings } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import { DEFAULT_HOME_CONTENT } from "./home-content-values";
@@ -32,8 +32,11 @@ export const getWorkspaceMenuSettings = cache(async (): Promise<ResolvedWorkspac
   return resolveMenuSettings(row?.menuSettings);
 });
 
-export async function saveWorkspaceMenuSettings(settings: WorkspaceMenuSettings, updatedBy: string): Promise<ResolvedWorkspaceMenuSettings> {
-  const resolved = resolveMenuSettings(settings);
+/**
+ * 넘긴 항목만 바꾼다. 대표 색·홈 방식·메뉴는 한 jsonb를 나눠 쓰므로, 호출자가 전체를 읽어
+ * 고친 뒤 되쓰면 동시에 저장한 다른 설정이 조용히 옛 값으로 돌아간다. 병합은 DB가 한다.
+ */
+export async function saveWorkspaceMenuSettings(patch: WorkspaceMenuSettings, updatedBy: string): Promise<ResolvedWorkspaceMenuSettings> {
   const updatedAt = new Date();
   const [saved] = await getDb()
     .insert(workspaceSettings)
@@ -44,13 +47,13 @@ export async function saveWorkspaceMenuSettings(settings: WorkspaceMenuSettings,
       homeDescription: DEFAULT_HOME_CONTENT.description,
       definitionMinChars: DEFAULT_TERM_QUALITY.definitionMinChars,
       bodyMinChars: DEFAULT_TERM_QUALITY.bodyMinChars,
-      menuSettings: resolved,
+      menuSettings: resolveMenuSettings(patch),
       updatedBy,
       updatedAt,
     })
     .onConflictDoUpdate({
       target: workspaceSettings.id,
-      set: { menuSettings: resolved, updatedBy, updatedAt },
+      set: { menuSettings: sql`${workspaceSettings.menuSettings} || ${JSON.stringify(patch)}::jsonb`, updatedBy, updatedAt },
     })
     .returning({ menuSettings: workspaceSettings.menuSettings });
 

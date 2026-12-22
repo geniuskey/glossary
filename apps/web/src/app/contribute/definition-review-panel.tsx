@@ -42,7 +42,8 @@ export function DefinitionReviewPanel({ initialCandidates, aiAvailable }: {
   }
 
   async function generate(candidate: DefinitionReviewRow, force = false): Promise<GenerateResult> {
-    if (generatingRef.current.has(candidate.id)) return "failed";
+    // 이미 만드는 중인 항목은 실패가 아니다. 실패로 세면 자동 생성이 멈춘다.
+    if (generatingRef.current.has(candidate.id)) return "ok";
     generatingRef.current.add(candidate.id);
     setGeneratingIds((items) => items.includes(candidate.id) ? items : [...items, candidate.id]);
     setErrors((items) => {
@@ -98,6 +99,8 @@ export function DefinitionReviewPanel({ initialCandidates, aiAvailable }: {
       }
     };
     void Promise.all(Array.from({ length: Math.min(2, pending.length) }, () => worker()));
+    // 페이지를 떠난 뒤에도 남은 항목을 계속 요청하면 보지도 않을 제안에 AI 호출을 쓴다.
+    return () => { stopped = true; };
   }, [aiAvailable, initialCandidates, autoRetry]);
 
   async function approve(candidate: DefinitionReviewRow): Promise<void> {

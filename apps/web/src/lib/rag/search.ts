@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, arrayContains, asc, eq, sql } from "drizzle-orm";
 import { ragDocuments, ragIndexQueue, termRevisions, terms } from "@glossary/db";
-import { getDb } from "@/lib/db";
+import { searchNearest } from "./nearest";
 import { AiProviderError } from "@/lib/ai/provider";
 import { loadRagConfig, runtimeEmbeddingConfig, runtimeRerankerConfig } from "./config";
 import { embedTexts, rerankTexts } from "./provider";
@@ -70,7 +70,7 @@ export async function searchRag(query: string, options: RagSearchOptions = {}): 
   const useReranker = options.rerank ?? config.rerankerEnabled;
   const candidateLimit = Math.min(100, useReranker ? Math.max(topK * 4, 20) : topK);
   const distance = sql<number>`${ragDocuments.embedding} <=> ${vectorParameter(queryEmbedding)}`;
-  const rows = await getDb().select({
+  const rows = await searchNearest((db) => db.select({
     id: ragDocuments.id,
     termId: ragDocuments.termId,
     slug: terms.slug,
@@ -100,7 +100,7 @@ export async function searchRag(query: string, options: RagSearchOptions = {}): 
       sql`${ragDocuments.revision} = (select coalesce(max(tr.revision_number), 0) from ${termRevisions} tr where tr.term_id = ${terms.id})`,
     ))
     .orderBy(asc(distance))
-    .limit(candidateLimit);
+    .limit(candidateLimit));
 
   let ordered = rows.map((row) => ({
     ...row,

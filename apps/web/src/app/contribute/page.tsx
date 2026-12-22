@@ -33,6 +33,7 @@ const AGENT_REVIEW_LIST_LIMIT = 60;
 export default async function ContributePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (user.role === "viewer") redirect("/sheet");
 
   const params = await searchParams;
   const rawTab = params.tab;

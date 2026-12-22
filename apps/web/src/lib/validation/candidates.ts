@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, ilike, ne, sql } from "drizzle-orm";
 import { normalizeSurface } from "@glossary/engine";
 import { unregisteredCandidates, type UnregisteredCandidateStatus } from "@glossary/db";
 import { getDb } from "@/lib/db";
+import { escapeLike } from "@/lib/sql-like";
 import { createTerm } from "@/lib/terms/create";
 import type { TermInput } from "@/lib/terms/schema";
 import type { ValidationFinding, ValidationHighlight } from "@glossary/engine";
@@ -66,7 +67,7 @@ export async function listCandidates(options: CandidateListOptions = {}): Promis
   const pageSize = Math.min(100, Math.max(1, Math.floor(options.pageSize ?? 30)));
   const conditions = [];
   if (options.status) conditions.push(eq(unregisteredCandidates.status, options.status));
-  if (options.q) conditions.push(ilike(unregisteredCandidates.text, `%${options.q}%`));
+  if (options.q) conditions.push(ilike(unregisteredCandidates.text, `%${escapeLike(options.q)}%`));
 
   const db = getDb();
   const [rows, totalRows] = await Promise.all([

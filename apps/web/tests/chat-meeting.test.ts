@@ -197,3 +197,11 @@ test("수정 요청은 발굴 표현이 있어도 발굴로 보내지 않는다"
   await answerGlossaryQuestion("새로운 도전 용어를 삭제해줘");
   expect(discover).not.toHaveBeenCalled();
 });
+
+test("짧은 발언이 많은 회의록도 끝까지 근거로 남고 오프셋이 원문과 맞는다", () => {
+  const input = Array.from({ length: 200 }, (_, index) => `${index}번 발언입니다.`).join("\n\n") + "\n\n결정: 마지막 안건을 승인한다.";
+  const evidence = splitMeetingEvidence(input);
+  expect(evidence.length).toBeLessThanOrEqual(80);
+  expect(evidence.at(-1)!.excerpt).toContain("마지막 안건을 승인한다");
+  for (const item of evidence) expect(input.slice(item.start, item.start + item.excerpt.length)).toBe(item.excerpt);
+});

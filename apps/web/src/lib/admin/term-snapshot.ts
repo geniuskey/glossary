@@ -21,36 +21,39 @@ function iso(date: Date | null): string | null {
 
 export async function buildGlossarySnapshot() {
   const db = getDb();
-  const [termRows, surfaceRows, relationRows, revisionRows, domainRows, categoryRows] = await Promise.all([
-    db
-      .select()
-      .from(terms)
-      .orderBy(asc(terms.slug), asc(terms.id)),
-    db
-      .select()
-      .from(termSurfaces)
-      .orderBy(asc(termSurfaces.termId), asc(termSurfaces.id)),
-    db
-      .select()
-      .from(termRelations)
-      .orderBy(asc(termRelations.sourceTermId), asc(termRelations.targetTermId), asc(termRelations.id)),
-    db
-      .select({
-        termId: termRevisions.termId,
-        revision: sql<number>`coalesce(max(${termRevisions.revisionNumber}), 0)::int`,
-      })
-      .from(termRevisions)
-      .groupBy(termRevisions.termId)
-      .orderBy(asc(termRevisions.termId)),
-    db
-      .select()
-      .from(domains)
-      .orderBy(asc(domains.sortOrder), asc(domains.key)),
-    db
-      .select()
-      .from(businessCategories)
-      .orderBy(asc(businessCategories.sortOrder), asc(businessCategories.key)),
-  ]);
+  // 여섯 조회가 서로 다른 시점을 보면 terms에 없는 용어의 표기·관계가 파일에 섞인다.
+  const [termRows, surfaceRows, relationRows, revisionRows, domainRows, categoryRows] = await db.transaction((tx) => (
+    Promise.all([
+      tx
+        .select()
+        .from(terms)
+        .orderBy(asc(terms.slug), asc(terms.id)),
+      tx
+        .select()
+        .from(termSurfaces)
+        .orderBy(asc(termSurfaces.termId), asc(termSurfaces.id)),
+      tx
+        .select()
+        .from(termRelations)
+        .orderBy(asc(termRelations.sourceTermId), asc(termRelations.targetTermId), asc(termRelations.id)),
+      tx
+        .select({
+          termId: termRevisions.termId,
+          revision: sql<number>`coalesce(max(${termRevisions.revisionNumber}), 0)::int`,
+        })
+        .from(termRevisions)
+        .groupBy(termRevisions.termId)
+        .orderBy(asc(termRevisions.termId)),
+      tx
+        .select()
+        .from(domains)
+        .orderBy(asc(domains.sortOrder), asc(domains.key)),
+      tx
+        .select()
+        .from(businessCategories)
+        .orderBy(asc(businessCategories.sortOrder), asc(businessCategories.key)),
+    ])
+  ), { isolationLevel: "repeatable read", accessMode: "read only" });
 
   const currentRevision = new Map(revisionRows.map((row) => [row.termId, row.revision]));
 

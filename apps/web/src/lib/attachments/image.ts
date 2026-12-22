@@ -27,6 +27,23 @@ export class ImageProcessingError extends Error {
 }
 
 /** EXIF 방향을 적용하고 메타데이터를 버린 뒤, 작은 WebP 인코딩을 고른다. */
+async function encodeWebp(image: Sharp): Promise<Buffer> {
+  const [lossless, quality82] = await Promise.all([
+    image.clone().webp({ lossless: true, effort: 4 }).toBuffer(),
+    image.clone().webp({ quality: 82, effort: 4, smartSubsample: true }).toBuffer(),
+  ]);
+  let data = lossless.length < quality82.length ? lossless : quality82;
+
+  if (data.length > MAX_IMAGE_OUTPUT_BYTES) {
+    for (const quality of [72, 62, 52, 42]) {
+      const candidate = await image.clone().webp({ quality, effort: 4, smartSubsample: true }).toBuffer();
+      if (candidate.length < data.length) data = candidate;
+      if (data.length <= MAX_IMAGE_OUTPUT_BYTES) break;
+    }
+  }
+  return data;
+}
+
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
   if (input.length === 0) throw new ImageProcessingError("빈 이미지입니다.", "invalid");
   if (input.length > MAX_IMAGE_INPUT_BYTES) {
@@ -53,18 +70,13 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
     withoutEnlargement: true,
   });
 
-  const [lossless, quality82] = await Promise.all([
-    normalized.clone().webp({ lossless: true, effort: 4 }).toBuffer(),
-    normalized.clone().webp({ quality: 82, effort: 4, smartSubsample: true }).toBuffer(),
-  ]);
-  let data = lossless.length < quality82.length ? lossless : quality82;
-
-  if (data.length > MAX_IMAGE_OUTPUT_BYTES) {
-    for (const quality of [72, 62, 52, 42]) {
-      const candidate = await normalized.clone().webp({ quality, effort: 4, smartSubsample: true }).toBuffer();
-      if (candidate.length < data.length) data = candidate;
-      if (data.length <= MAX_IMAGE_OUTPUT_BYTES) break;
-    }
+  // metadata()는 헤더만 읽어 뒤가 잘린 파일도 통과한다. 화소를 실제로 푸는 여기서 처음
+  // 실패하므로 이 구간도 잘못된 입력으로 다뤄야 한다(아니면 500이 된다).
+  let data: Buffer;
+  try {
+    data = await encodeWebp(normalized);
+  } catch {
+    throw new ImageProcessingError("손상되었거나 읽을 수 없는 이미지입니다.", "invalid");
   }
 
   if (data.length > MAX_IMAGE_OUTPUT_BYTES) {

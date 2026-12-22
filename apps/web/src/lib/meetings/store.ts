@@ -1,9 +1,10 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { and, asc, desc, eq, ilike, or, sql, type InferSelectModel } from "drizzle-orm";
 import { meetingDocuments, meetingDocumentStatusEnum } from "@glossary/db";
 import { getDb } from "@/lib/db";
+import { escapeLike } from "@/lib/sql-like";
+import { meetingContentHash } from "./content-hash";
 import { queueMeetingIndex, scheduleMeetingRagIndexing } from "@/lib/rag/meeting-indexer";
 
 const MAX_TITLE_LENGTH = 240;
@@ -43,16 +44,6 @@ export interface ListMeetingDocumentsOptions {
 
 function normalized(value: string): string {
   return value.replace(/\r\n?/g, "\n").trim();
-}
-
-function hashContent(input: Pick<MeetingDocumentInput, "title" | "source" | "team" | "domain" | "content">): string {
-  return createHash("sha256").update(JSON.stringify({
-    title: input.title,
-    source: input.source,
-    team: input.team,
-    domain: input.domain,
-    content: input.content,
-  }), "utf8").digest("hex");
 }
 
 function validateInput(input: MeetingDocumentInput): void {
@@ -101,7 +92,7 @@ export async function createMeetingDocument(input: MeetingDocumentInput, created
   const [created] = await getDb().transaction(async (tx) => {
     const [row] = await tx.insert(meetingDocuments).values({
       ...normalizedInput,
-      contentHash: hashContent(normalizedInput),
+      contentHash: meetingContentHash(normalizedInput),
       createdBy,
       revision: 1,
       status: "active",
@@ -123,12 +114,12 @@ export async function listMeetingDocuments(options: ListMeetingDocumentsOptions)
   const filters = [
     options.status ? eq(meetingDocuments.status, options.status) : eq(meetingDocuments.status, "active"),
     options.domain ? sql`${options.domain} = any(${meetingDocuments.domain})` : undefined,
-    options.team ? ilike(meetingDocuments.team, `%${options.team}%`) : undefined,
+    options.team ? ilike(meetingDocuments.team, `%${escapeLike(options.team)}%`) : undefined,
     options.query ? or(
-      ilike(meetingDocuments.title, `%${options.query}%`),
-      ilike(meetingDocuments.source, `%${options.query}%`),
-      ilike(meetingDocuments.team, `%${options.query}%`),
-      ilike(meetingDocuments.content, `%${options.query}%`),
+      ilike(meetingDocuments.title, `%${escapeLike(options.query)}%`),
+      ilike(meetingDocuments.source, `%${escapeLike(options.query)}%`),
+      ilike(meetingDocuments.team, `%${escapeLike(options.query)}%`),
+      ilike(meetingDocuments.content, `%${escapeLike(options.query)}%`),
     ) : undefined,
   ];
   const where = and(...filters);
@@ -136,7 +127,8 @@ export async function listMeetingDocuments(options: ListMeetingDocumentsOptions)
   const [totalRow, items] = await Promise.all([
     db.select({ count: sql<number>`count(*)::int` }).from(meetingDocuments).where(where),
     db.select().from(meetingDocuments).where(where)
-      .orderBy(desc(meetingDocuments.meetingDate), desc(meetingDocuments.updatedAt), asc(meetingDocuments.id))
+      // Postgres의 desc는 NULL을 맨 앞에 둔다. 날짜 없는 자료가 최근 회의를 밀어내지 않게 뒤로 보낸다.
+      .orderBy(sql`${meetingDocuments.meetingDate} desc nulls last`, desc(meetingDocuments.updatedAt), asc(meetingDocuments.id))
       .limit(options.pageSize)
       .offset((options.page - 1) * options.pageSize),
   ]);
@@ -165,7 +157,7 @@ export async function updateMeetingDocument(id: string, patch: MeetingDocumentPa
     const revision = contentChanged ? current.revision + 1 : current.revision;
     const [updated] = await tx.update(meetingDocuments).set({
       ...next,
-      contentHash: hashContent(next),
+      contentHash: meetingContentHash(next),
       revision,
       ...(patch.status !== undefined ? { status: patch.status } : {}),
       updatedAt: new Date(),

@@ -219,10 +219,10 @@ test("R84: 미등록 키가 여럿이어도 유사어 조회는 db.execute를 �
 test("R83: NUL 바이트가 유발하는 실제 Postgres 예외도 JSON 에러 규약을 지킨다", async () => {
   const token = await makeReadKey();
   const res = await lookupPost(lookupRequest(["nul\0byte"], token));
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(400);
   expect(res.headers.get("content-type")).toContain("application/json");
   const body = await res.json();
-  expect(body).toEqual({ error: { code: "internal_error", message: "서버 오류가 발생했습니다." } });
+  expect(body).toEqual({ error: { code: "validation_failed", message: "입력에 저장할 수 없는 문자가 있습니다." } });
 });
 
 test("인증 없이 호출하면 401을 반환한다", async () => {

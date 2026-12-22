@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { createDb, ragConfig, ragIndexQueue, users } from "@glossary/db";
+import { createDb, ragConfig, ragIndexQueue, terms, users } from "@glossary/db";
 import { hashPassword } from "../src/lib/auth/password.js";
 import { createSession, SESSION_COOKIE } from "../src/lib/auth/session.js";
+import { createTerm } from "../src/lib/terms/create.js";
 
 let currentCookieValue: string | undefined;
 const originalEncryptionKey = process.env.GLOSSARY_ENCRYPTION_KEY;
@@ -159,4 +160,21 @@ test("OpenAI-compatible RAG 모델 목록은 embed·reranker 키워드로 분류
   expect(String(fetchMock.mock.calls[0]?.[0])).toBe("http://127.0.0.1:9999/v1/models");
   expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer embedding-secret");
   expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("authorization")).toBe("Bearer reranker-secret");
+});
+
+test("검색 개수만 바꾸면 전체를 다시 색인하지 않고, 청크 크기를 바꾸면 다시 색인한다", async () => {
+  await loginAs("admin");
+  expect((await PATCH(request(validConfig))).status).toBe(200);
+  const save = async (patch: Partial<typeof validConfig>) => {
+    await db.update(ragIndexQueue).set({ status: "ready" });
+    expect((await PATCH(request({ ...validConfig, ...patch }))).status).toBe(200);
+    return (await db.select().from(ragIndexQueue)).filter((row) => row.status === "queued").length;
+  };
+  const { term } = await createTerm({ nameEn: "Rag Config Requeue", domain: [], surfaces: [] }, null);
+  try {
+    expect(await save({ topK: validConfig.topK + 1 })).toBe(0);
+    expect(await save({ chunkSize: validConfig.chunkSize + 100 })).toBeGreaterThan(0);
+  } finally {
+    await db.delete(terms).where(eq(terms.id, term.id));
+  }
 });

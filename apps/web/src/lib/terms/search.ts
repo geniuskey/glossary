@@ -1,3 +1,4 @@
+import { escapeLike } from "@/lib/sql-like";
 import { sql } from "drizzle-orm";
 import { businessCategories, surfaceKeys, terms, termSurfaces } from "@glossary/db";
 import { getDb } from "@/lib/db";
@@ -160,14 +161,6 @@ async function semanticTermHits(query: string, lexicalHits: SearchHit[], limit: 
   } finally {
     if (timer) clearTimeout(timer);
   }
-}
-
-// LIKE 패턴에서 `%`와 `_`는 와일드카드다. normalizeSurface는 `_`를 구분자로
-// 지우지만 `%`는 남긴다 — "50%"를 치면 norm_loose가 "50%"가 되고, 이스케이프
-// 없이 패턴에 넣으면 "50"으로 시작하는 모든 표기가 자동완성에 뜬다. 에러는
-// 나지 않고 결과만 조용히 틀린다.
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 /**

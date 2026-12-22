@@ -84,3 +84,12 @@ test("기본 시트는 끌 수 없고 알 수 없는 필드를 받지 않는다"
   expect((await PATCH(patchRequest({ ...DEFAULT_WORKSPACE_MENU_SETTINGS, extra: false }))).status).toBe(400);
   expect((await PATCH(patchRequest({ ...DEFAULT_WORKSPACE_MENU_SETTINGS, order: ["sheet", "sheet"] }))).status).toBe(400);
 });
+
+test("한 설정을 저장해도 그 사이 바뀐 다른 설정을 되돌리지 않는다", async () => {
+  await loginAs("admin");
+  const { saveWorkspaceMenuSettings } = await import("../src/lib/workspace/menu-settings.js");
+  const userId = createdUserIds.at(-1)!;
+  await saveWorkspaceMenuSettings({ brandPreset: "teal" }, userId);
+  await saveWorkspaceMenuSettings({ wiki: false }, userId);
+  expect((await (await GET()).json()).settings).toMatchObject({ brandPreset: "teal", wiki: false });
+});

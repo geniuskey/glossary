@@ -51,7 +51,9 @@ async function main(): Promise<void> {
   console.info("[rag-worker] stopping");
 }
 
-void main().catch((error) => {
+// DB 커넥션 풀이 이벤트 루프를 붙잡는다. 명시적으로 끝내지 않으면 "stopping"을 찍고도 살아 있어
+// 컨테이너를 내릴 때마다 SIGKILL까지 기다린다.
+void main().then(() => process.exit(0), (error) => {
   console.error("[rag-worker] fatal", error instanceof Error ? { name: error.name, message: error.message } : { name: "UnknownError" });
-  process.exitCode = 1;
+  process.exit(1);
 });

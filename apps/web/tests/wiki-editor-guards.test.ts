@@ -17,6 +17,7 @@ test("위키 본문도 공용 Markdown 편집기를 사용한다", () => {
 
 test("위키 편집은 미저장 변경 이탈과 빈 저장을 막는다", () => {
   expect(source).toContain("useUnsavedChanges(dirty)");
-  expect(source).toContain("if (dirty && !window.confirm");
+  // 뒤로 가기의 확인은 훅이 맡는다. 취소 버튼에도 두면 같은 질문을 두 번 받는다.
+  expect(source).not.toContain("window.confirm");
   expect(source).toContain("(editing && !dirty)");
 });

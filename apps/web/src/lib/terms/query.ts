@@ -1,3 +1,4 @@
+import { escapeLike } from "@/lib/sql-like";
 import { and, arrayContains, desc, eq, inArray, ne, or, sql, type AnyColumn } from "drizzle-orm";
 import {
   businessCategories,
@@ -320,7 +321,7 @@ function listFilters(params: ListParams) {
       filters.push(sql`false`);
     } else {
       const containsMatch = Array.from(normLoose).length >= 2
-        ? sql`${termSurfaces.normLoose} LIKE ${`%${escapeSearchLike(normLoose)}%`}`
+        ? sql`${termSurfaces.normLoose} LIKE ${`%${escapeLike(normLoose)}%`}`
         : sql`false`;
       const matching = db
         .select({ termId: termSurfaces.termId })
@@ -338,11 +339,6 @@ function listFilters(params: ListParams) {
   }
 
   return filters.length ? and(...filters) : undefined;
-}
-
-// LIKE 패턴에 입력된 %와 _는 검색어 그대로 취급한다.
-function escapeSearchLike(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 const SORT_COLUMNS: Record<SortKey, AnyColumn> = {

@@ -4,7 +4,7 @@ import { and, arrayContains, asc, eq, sql } from "drizzle-orm";
 import { wikiPages, wikiRagDocuments, wikiRagIndexQueue } from "@glossary/db";
 import { AiProviderError } from "@/lib/ai/provider";
 import type { AiRunContext } from "@/lib/ai/observability-values";
-import { getDb } from "@/lib/db";
+import { searchNearest } from "./nearest";
 import { loadRagConfig, runtimeEmbeddingConfig, runtimeRerankerConfig } from "./config";
 import { embedTexts, rerankTexts } from "./provider";
 import { RagNotReadyError } from "./search";
@@ -53,7 +53,7 @@ export async function searchWikiRag(query: string, options: WikiSearchOptions = 
   const useReranker = options.rerank ?? config.rerankerEnabled;
   const candidateLimit = Math.min(100, useReranker ? Math.max(topK * 4, 20) : topK);
   const distance = sql<number>`${wikiRagDocuments.embedding} <=> ${vectorParameter(queryEmbedding)}`;
-  const rows = await getDb().select({
+  const rows = await searchNearest((db) => db.select({
     id: wikiRagDocuments.id,
     wikiPageId: wikiPages.id,
     slug: wikiPages.slug,
@@ -79,7 +79,7 @@ export async function searchWikiRag(query: string, options: WikiSearchOptions = 
       sql`${wikiRagDocuments.revision} = ${wikiPages.revision}`,
     ))
     .orderBy(asc(distance))
-    .limit(candidateLimit);
+    .limit(candidateLimit));
 
   let ordered: Array<WikiSearchHit & { rank?: number }> = rows.map((row) => ({
     id: row.id,

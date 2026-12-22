@@ -106,3 +106,13 @@ test("unauthenticated callers cannot inspect or merge", async () => {
   expect((await PATCH(request("PATCH", {}))).status).toBe(401);
   expect(mocks.complete).not.toHaveBeenCalled();
 });
+
+test("판정 저장 중의 DB 오류를 409 본문으로 내보내지 않는다", async () => {
+  const left = await seed("LeakA"), right = await seed("LeakB");
+  mocks.auth.mockResolvedValue({ kind: "user", user: { id: "00000000-0000-4000-8000-000000000000", role: "editor" } });
+  const response = await PATCH(request("PATCH", {
+    action: "decide", leftId: left.id, rightId: right.id, leftRevision: 1, rightRevision: 1, decision: "different", reason: "다른 개념",
+  }));
+  expect(response.status).toBe(500);
+  expect(await response.text()).not.toMatch(/insert into|duplicate_/i);
+});

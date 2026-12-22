@@ -69,32 +69,25 @@ const duplicatePairsCte = sql`
     select term_id, coalesce(max(revision_number), 0)::int as revision
     from term_revisions
     group by term_id
+  ), live_terms as materialized (
+    select id, slug ~ '-[0-9]+$' as numbered, regexp_replace(slug, '-[0-9]+$', '') as base_slug
+    from terms where replaced_by_id is null
+  ), pair_signals as (
+    -- 두 신호를 한 조인의 OR로 묶으면 등호 조인을 쓸 수 없어 모든 용어 쌍을 비교한다
+    -- (용어 5천 개에서 19초, 나눠 합치면 0.03초).
+    select a.id as left_id, b.id as right_id, 1 as signal_order, 'numbered_slug'::text as signal
+    from live_terms a
+    join live_terms b on b.base_slug = a.base_slug and a.id < b.id
+    where a.numbered or b.numbered
+    union
+    select a.id, b.id, 2, 'same_surface'
+    from term_surfaces sa
+    join term_surfaces sb on sb.norm_loose = sa.norm_loose and sa.term_id < sb.term_id
+    join live_terms a on a.id = sa.term_id
+    join live_terms b on b.id = sb.term_id
   ), base_pairs as (
-    select distinct
-      a.id as left_id,
-      b.id as right_id,
-      array_remove(array[
-        case when (a.slug ~ '-[0-9]+$' or b.slug ~ '-[0-9]+$')
-          and regexp_replace(a.slug, '-[0-9]+$', '') = regexp_replace(b.slug, '-[0-9]+$', '')
-          then 'numbered_slug'::text end,
-        case when exists (
-          select 1 from term_surfaces sa
-          join term_surfaces sb on sb.term_id = b.id and sb.norm_loose = sa.norm_loose
-          where sa.term_id = a.id
-        ) then 'same_surface'::text end
-      ], null) as signals
-    from terms a
-    join terms b on a.id < b.id and b.replaced_by_id is null
-    where a.replaced_by_id is null
-      and (
-        ((a.slug ~ '-[0-9]+$' or b.slug ~ '-[0-9]+$')
-          and regexp_replace(a.slug, '-[0-9]+$', '') = regexp_replace(b.slug, '-[0-9]+$', ''))
-        or exists (
-          select 1 from term_surfaces sa
-          join term_surfaces sb on sb.term_id = b.id and sb.norm_loose = sa.norm_loose
-          where sa.term_id = a.id
-        )
-      )
+    select left_id, right_id, array_agg(signal order by signal_order) as signals
+    from pair_signals group by left_id, right_id
   ), reviewed_pairs as (
     select
       p.left_id,
@@ -250,6 +243,9 @@ export async function listDuplicateReviewPairs(
   };
 }
 
+/** 사용자에게 그대로 보여 줘도 되는 충돌. 그 밖의 예외 메시지에는 SQL과 파라미터가 들어 있을 수 있다. */
+export class DuplicateDecisionConflict extends Error {}
+
 export async function saveDuplicateDecision(input: {
   leftId: string;
   rightId: string;
@@ -259,7 +255,7 @@ export async function saveDuplicateDecision(input: {
   reason?: string;
   reviewedBy: string | null;
 }): Promise<{ decision: DuplicateDecision }> {
-  if (input.leftId === input.rightId) throw new Error("서로 다른 용어를 선택해 주세요.");
+  if (input.leftId === input.rightId) throw new DuplicateDecisionConflict("서로 다른 용어를 선택해 주세요.");
   const ordered = [
     { id: input.leftId, revision: input.leftRevision },
     { id: input.rightId, revision: input.rightRevision },
@@ -271,7 +267,7 @@ export async function saveDuplicateDecision(input: {
     .groupBy(termRevisions.termId);
   const currentById = new Map(current.map((row) => [row.termId, Number(row.revision)]));
   if (currentById.get(ordered[0]!.id) !== ordered[0]!.revision || currentById.get(ordered[1]!.id) !== ordered[1]!.revision) {
-    throw new Error("검토 후 용어가 변경되었습니다. 다시 검토해 주세요.");
+    throw new DuplicateDecisionConflict("검토 후 용어가 변경되었습니다. 다시 검토해 주세요.");
   }
 
   await getDb()

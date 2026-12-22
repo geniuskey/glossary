@@ -149,6 +149,10 @@ const KOREAN_PARTICLES = [
   // 서술격 조사 '이다'의 활용형
   "이다", "이며", "이고", "이면", "이라", "이라고", "이라는", "이란", "란", "라고", "라는",
   "이지만", "이므로", "인", "임", "입니다", "이에요", "예요", "이었다", "였다", "이던", "이었던", "였던",
+  "이거나", "거나", "이었습니다", "였습니다", "이었고", "였고", "이었으며", "였으며",
+  // 복수 접미사. 뒤에 조사가 이어 붙는다("센서들은").
+  "들",
+  // "인지"는 넣지 않는다. "상황인지", "맥락인지"처럼 앞말과 합쳐진 다른 용어가 많다.
 ];
 const MAX_KOREAN_PARTICLES = 3;
 
@@ -245,13 +249,16 @@ function markdownExcludedRanges(document: string): SourceRange[] {
   // skipped block and a surrounding sentence.
   const linePattern = /.*(?:\r?\n|$)/g;
   let offset = 0;
-  let fence: { start: number; marker: string } | null = null;
+  let fence: { start: number; marker: string; length: number } | null = null;
   for (const line of document.match(linePattern) ?? []) {
     if (line.length === 0) break;
-    const marker = line.match(/^[ \t]*(`{3,}|~{3,})/u)?.[1];
+    const [, marker, rest] = line.match(/^[ \t]*(`{3,}|~{3,})([^\r\n]*)/u) ?? [];
     if (marker && !fence) {
-      fence = { start: offset, marker: marker.startsWith("`") ? "`" : "~" };
-    } else if (marker && fence && (marker.startsWith("`") ? "`" : "~") === fence.marker) {
+      // CommonMark: 백틱 펜스의 정보 문자열에는 백틱이 올 수 없다. 이걸 보지 않으면
+      // "```npm install``` 를 실행한다."로 시작하는 줄이 펜스로 읽혀 문서 끝까지 검사를 건너뛴다.
+      if (marker[0] === "~" || !rest!.includes("`")) fence = { start: offset, marker: marker[0]!, length: marker.length };
+    } else if (marker && fence && marker[0] === fence.marker && marker.length >= fence.length && !rest!.trim()) {
+      // 닫는 펜스는 여는 것만큼 길고 뒤에 아무것도 없어야 한다. 네 개짜리 안의 세 개는 본문이다.
       ranges.push({ start: fence.start, end: offset + line.length });
       fence = null;
     }
@@ -259,11 +266,13 @@ function markdownExcludedRanges(document: string): SourceRange[] {
   }
   if (fence) ranges.push({ start: fence.start, end: document.length });
 
-  // Inline code, URLs, and image destinations are not natural-language prose.
+  // Inline code, URLs, and link/image destinations are not natural-language prose.
+  // 대체 텍스트 길이를 묶어 두지 않으면 닫히지 않은 "![" 수만 개에서 매번 문서 끝까지 훑는다.
   for (const pattern of [
     /`[^`\r\n]*`/gu,
     /https?:\/\/[^\s<>()]+/giu,
-    /!\[[^\]]*\]\([^\r\n)]*\)/gu,
+    /!\[[^\]]{0,1000}\]\([^\r\n)]*\)/gu,
+    /\]\([^\r\n()]*(?:\([^\r\n()]*\)[^\r\n()]*)*\)/gu,
   ]) {
     for (const match of document.matchAll(pattern)) {
       if (match.index !== undefined) ranges.push({ start: match.index, end: match.index + match[0].length });
@@ -273,10 +282,33 @@ function markdownExcludedRanges(document: string): SourceRange[] {
   return mergeRanges(ranges);
 }
 
-function inRange(ranges: readonly SourceRange[], offset: number): boolean {
-  // The range count is small for a document. Keeping this linear avoids a
-  // second interval-tree implementation in the pure engine package.
-  return ranges.some((range) => offset >= range.start && offset < range.end);
+/**
+ * 앞에서 뒤로만 묻는 겹침 검사. 구간은 정렬돼 있고 서로 겹치지 않아야 하며, 묻는 시작 위치는
+ * 줄어들지 않아야 한다. 매번 전체 구간을 훑으면 코드 조각이나 매칭이 많은 긴 문서에서 제곱으로
+ * 느려져 서버의 다른 요청까지 멈춘다(100만 자에서 1분 이상).
+ */
+function forwardOverlap(ranges: readonly SourceRange[]): (start: number, end: number) => boolean {
+  let index = 0;
+  return (start, end) => {
+    while (index < ranges.length && ranges[index]!.end <= start) index += 1;
+    return index < ranges.length && ranges[index]!.start < end;
+  };
+}
+
+/**
+ * 표기가 이어질 수 없는 자리. 매칭은 공백·줄바꿈·하이픈·마침표를 지우고 비교하므로, 끊지 않으면
+ * "## 노출" 다음 문단의 "시간을"이 "노출시간"으로 잡힌다. 문단 안에서 접힌 줄은 끊지 않는다.
+ */
+function blockBreaks(document: string): number[] {
+  const breaks: number[] = [];
+  // 빈 줄 앞, 그리고 목록·제목·인용이 시작하는 줄 앞.
+  for (const match of document.matchAll(/\n(?=[ \t]*(?:\r?\n|(?:[-*+>]|#{1,6}|\d{1,9}[.)])[ \t]))/g)) breaks.push(match.index);
+  for (const match of document.matchAll(/^[ \t]{0,3}#{1,6}[ \t][^\r\n]*/gm)) breaks.push(match.index + match[0].length);
+  for (const match of document.matchAll(/\.(?=\s)/g)) {
+    // "No. 1", "U.S. Army"의 마침표는 문장 끝이 아니다.
+    if (!/(?:^|[^A-Za-z])[A-Za-z]{1,3}$/.test(document.slice(Math.max(0, match.index - 4), match.index))) breaks.push(match.index);
+  }
+  return breaks.sort((a, b) => a - b);
 }
 
 // NFKC는 글자 하나씩이 아니라 결합 문자까지 묶어서 적용해야 normalizeSurface(문자열
@@ -295,12 +327,19 @@ function projectionUnits(document: string): string[] {
 
 function projectDocument(document: string, excluded: readonly SourceRange[]): Array<ProjectedChar | null> {
   const projected: Array<ProjectedChar | null> = [];
+  const isExcluded = forwardOverlap(excluded);
+  const breaks = blockBreaks(document);
+  let nextBreak = 0;
   let offset = 0;
   let blocked = false;
 
   for (const original of projectionUnits(document)) {
     const end = offset + original.length;
-    if (inRange(excluded, offset)) {
+    while (nextBreak < breaks.length && breaks[nextBreak]! <= offset) {
+      blocked = true;
+      nextBreak += 1;
+    }
+    if (isExcluded(offset, offset + 1)) {
       blocked = true;
       offset = end;
       continue;
@@ -424,10 +463,10 @@ function rawMatches(document: string, lexicon: CompiledLexicon, excluded: readon
 }
 
 function chooseMatches(matches: readonly RawMatch[]): RawMatch[] {
+  // 시작 위치순으로 들어오고 고른 것끼리 겹치지 않으므로 마지막으로 고른 것만 보면 된다.
   const chosen: RawMatch[] = [];
   for (const match of matches) {
-    const overlaps = chosen.some((current) => match.start < current.end && current.start < match.end);
-    if (!overlaps) chosen.push(match);
+    if (match.start >= (chosen.at(-1)?.end ?? 0)) chosen.push(match);
   }
   return chosen;
 }
@@ -542,7 +581,8 @@ function addUnregisteredFindings(
   ];
   const seen = new Set<string>();
   const highlights: ValidationHighlight[] = [];
-  const matchedRanges = matched.map((item) => ({ start: item.start, end: item.end }));
+  const inExcluded = forwardOverlap(excluded);
+  const inMatched = forwardOverlap(matched);
 
   const occurrences: Occurrence[] = [];
   for (const { expression, accept } of patterns) {
@@ -558,8 +598,7 @@ function addUnregisteredFindings(
 
   let lastCandidateEnd = -1;
   for (const { text, start, end } of occurrences) {
-    if (start < lastCandidateEnd || excluded.some((range) => start < range.end && range.start < end)
-      || matchedRanges.some((range) => start < range.end && range.start < end)) continue;
+    if (start < lastCandidateEnd || inExcluded(start, end) || inMatched(start, end)) continue;
     const normalized = normalizeSurface(text).loose;
     if (!normalized || ignored.has(normalized) || lexicon.knownNorms.has(normalized)) continue;
     lastCandidateEnd = end;

@@ -152,7 +152,12 @@ export function CandidateCheckPanel({
   const groups = useMemo(() => buildGroups(highlights), [highlights]);
   const lineStarts = useMemo(() => result ? getLineStarts(content) : [0], [content, result]);
 
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    // 화면을 떠난 뒤 AI 판정이 도착해 이미 옮겨 간 화면을 새로고침하지 않게 한다.
+    runRef.current.abort?.abort();
+    runRef.current = { id: runRef.current.id + 1, abort: null };
+  }, []);
   const unregisteredTerms = groups.filter((group) => group.kind === "unregistered").map((group) => group.text);
   const unregisteredText = unregisteredTerms.join(", ");
   const filteredGroups = groups.filter((group) =>

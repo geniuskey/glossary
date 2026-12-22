@@ -90,7 +90,8 @@ export function MenuSettingsPanel({ initialSettings }: { initialSettings: Resolv
       const response = await fetch("/api/v1/admin/menu-settings", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(settings),
+        // 이 화면이 바꾸지 않는 값까지 되보내면 그새 다른 탭에서 바꾼 대표 색이 되돌아간다.
+        body: JSON.stringify({ ...settings, homeMode: undefined, brandPreset: undefined }),
       });
       const body = await response.json().catch(() => null) as { settings?: ResolvedWorkspaceMenuSettings; error?: { message?: string } } | null;
       if (!response.ok || !body?.settings) throw new Error(body?.error?.message || `메뉴 설정을 저장하지 못했습니다 (${response.status}).`);

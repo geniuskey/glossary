@@ -4,7 +4,7 @@ import { approvedRelations } from "@/lib/terms/relations";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import {
-  businessCategories, createDb, domains, ragIndexQueue, syncExports, syncSources, termRelations, termRevisions,
+  businessCategories, createDb, domains, ragIndexQueue, syncExports, syncSources, termComments, termRelations, termRevisions,
   termSlugAliases, termSurfaces, terms, wikiPageRevisions, wikiPages, wikiPageTerms,
 } from "@glossary/db";
 import {
@@ -385,4 +385,30 @@ test("동기화한 관계는 양 끝의 승인 당시 리비전에만 유효하�
   const exported = await buildSyncBundle({ mode: "full" });
   expect(exported.manifest.relations).not.toHaveProperty(relation.id);
   expect(exported.data.relations.map((r) => r.id)).not.toContain(relation.id);
+});
+
+test("출처에서 온 도메인 이름 변경은 리비전을 남기되 로컬 수정으로 세지 않는다", async () => {
+  const key = `sync-rename-${run}`, from = `이전도메인${run}`, to = `새도메인${run}`;
+  createdDomainKeys.push(key);
+  const domain = { key, label: from, labelEn: null, color: `rename-${run}`, sortOrder: 99 };
+  const term = syncTerm({ domain: [from] });
+  await applySyncBundle(bundleOf({ domains: [domain], terms: [term] }));
+  const renamed = { ...term, domain: [to], sourceRevision: term.sourceRevision + 1, updatedAt: nextStamp() };
+  // 이름 변경만 먼저 온 다음, 같은 용어의 수정이 뒤따라 온다.
+  await applySyncBundle(bundleOf({ domains: [{ ...domain, label: to }] }, { mode: "incremental", manifestExtra: { terms: [term] } }));
+  expect((await db.select().from(terms).where(eq(terms.id, term.id)))[0]!.domain).toEqual([to]);
+  expect((await revisionsOf(term.id)).at(-1)).toMatchObject({ revisionNumber: 2, message: `도메인 이름 변경 · ${from}` });
+
+  const report = await applySyncBundle(bundleOf({ domains: [{ ...domain, label: to }], terms: [{ ...renamed, definitionMd: "출처의 새 정의" }] }), { localEdits: "keep" });
+  expect(report.kept.map((item) => item.id)).not.toContain(term.id);
+  expect((await db.select().from(terms).where(eq(terms.id, term.id)))[0]!.definitionMd).toBe("출처의 새 정의");
+});
+
+test("출처에서 병합된 용어의 댓글은 마지막 대표 용어로 옮긴다", async () => {
+  const last = syncTerm(), middle = syncTerm(), first = syncTerm();
+  await applySyncBundle(bundleOf({ terms: [last, middle, first] }));
+  const [comment] = await db.insert(termComments).values({ termId: first.id, body: "이 서버의 댓글" }).returning();
+  const merge = (term: SyncTerm, target: string) => ({ ...term, replacedById: target, sourceRevision: term.sourceRevision + 1, updatedAt: nextStamp() });
+  await applySyncBundle(bundleOf({ terms: [last, merge(middle, last.id), merge(first, middle.id)] }));
+  expect((await db.select().from(termComments).where(eq(termComments.id, comment!.id)))[0]!.termId).toBe(last.id);
 });

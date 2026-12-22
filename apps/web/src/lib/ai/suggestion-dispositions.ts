@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { aiSuggestionDecisions, terms } from "@glossary/db";
 import { getDb } from "@/lib/db";
 
@@ -136,6 +136,10 @@ export async function recordSuggestionDisposition(input: SuggestionDispositionIn
     owner,
   );
   const [record] = await db.transaction(async (tx) => {
+    // 아직 행이 없으면 delete가 잠글 대상이 없어, 동시 요청 둘이 모두 insert로 가서 한쪽이
+    // 유니크 인덱스 위반(500)으로 끝난다. 같은 제안의 기록은 한 줄로 세운다.
+    const lockKey = [input.termId, input.revision, input.feature, input.suggestionId, input.generatorVersion, scope, scope === "personal" ? input.userId : ""].join(":");
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ai-suggestion:${lockKey}`}, 0))`);
     await tx.delete(aiSuggestionDecisions).where(where);
     return tx.insert(aiSuggestionDecisions).values({
       termId: input.termId,

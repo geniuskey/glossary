@@ -4,8 +4,10 @@ import { apiError, methodStubs, withApiErrors } from "@/lib/api-error";
 import { isResponse, requireAuth } from "@/lib/auth/require";
 import { recordAuditEvent } from "@/lib/audit";
 import { termIdsBySlug } from "@/lib/terms/query";
+import { TERM_SLUG_MAX } from "@/lib/terms/limits";
 import { slugify } from "@/lib/terms/slug";
 import {
+  isHttpUrl,
   createWikiPage,
   listWikiPages,
   MAX_WIKI_CONTENT_LENGTH,
@@ -22,11 +24,11 @@ const baseSchema = {
   slug: wikiSlugSchema.optional(),
   title: z.string().trim().min(1).max(240),
   summary: z.string().trim().max(600).nullable().optional().default(null),
-  sourceUrl: z.string().trim().max(2_000).refine((value) => /^https?:\/\//i.test(value), "출처 URL은 http 또는 https 주소여야 합니다.").nullable().optional().default(null),
+  sourceUrl: z.string().trim().max(2_000).refine(isHttpUrl, "출처 URL은 http 또는 https 주소여야 합니다.").nullable().optional().default(null),
   content: z.string().trim().min(1).max(MAX_WIKI_CONTENT_LENGTH),
   domain: z.array(z.string().trim().min(1).max(200)).max(20).optional().default([]),
   tags: z.array(z.string().trim().min(1).max(MAX_WIKI_TAG_LENGTH)).max(MAX_WIKI_TAGS).optional().default([]),
-  termSlugs: z.array(z.string().trim().min(1).max(120)).max(20).optional().default([]),
+  termSlugs: z.array(z.string().trim().min(1).max(TERM_SLUG_MAX)).max(20).optional().default([]),
   status: z.enum(wikiPageStatusEnum.enumValues).optional().default("draft"),
 };
 const createSchema = z.object(baseSchema).strict();

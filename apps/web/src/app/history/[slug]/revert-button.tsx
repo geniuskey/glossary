@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { performRevert } from "@/lib/terms/revert-request";
 
@@ -17,21 +17,24 @@ export function RevertButton({
   expectedRevision: number;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const busy = reverting || refreshing;
   const [error, setError] = useState<string | null>(null);
 
   async function onClick() {
-    setBusy(true);
+    setReverting(true);
     setError(null);
     const outcome = await performRevert(fetch, slug, revisionNumber, expectedRevision);
     if (!outcome.ok) {
       setError(outcome.message ?? "되돌리지 못했습니다.");
-      setBusy(false);
+      setReverting(false);
       return;
     }
-    // 새 리비전이 하나 더 생겼으므로 목록을 다시 읽는다. busy는 풀지 않는다 —
-    // refresh가 끝나면 이 컴포넌트 자체가 새 props로 다시 그려진다.
-    router.refresh();
+    // 새 리비전이 하나 더 생겼으므로 목록을 다시 읽는다. refresh는 새 props를 줄 뿐 이 컴포넌트를
+    // 새로 만들지 않으므로, 끝나는 때를 transition으로 알아내 버튼을 풀어 준다.
+    startRefresh(() => router.refresh());
+    setReverting(false);
   }
 
   return (

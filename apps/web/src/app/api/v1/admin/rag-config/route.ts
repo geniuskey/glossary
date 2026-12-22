@@ -7,7 +7,7 @@ import { isResponse, requireAdminUser } from "@/lib/auth/require";
 import { getRagIndexStats, queueAllRagTerms, scheduleRagIndexing } from "@/lib/rag/indexer";
 import { queueAllMeetingDocuments, scheduleMeetingRagIndexing } from "@/lib/rag/meeting-indexer";
 import { queueAllWikiPages, scheduleWikiRagIndexing } from "@/lib/rag/wiki-indexer";
-import { loadRagConfig, publicRagConfig, saveRagConfig } from "@/lib/rag/config";
+import { loadRagConfig, publicRagConfig, sameIndexConfig, saveRagConfig } from "@/lib/rag/config";
 import { RAG_EMBEDDING_PROVIDERS, RAG_RERANKER_PROVIDERS } from "@/lib/rag/config-values";
 
 const ALLOWED_METHODS = ["GET", "PATCH"];
@@ -58,9 +58,10 @@ export const PATCH = withApiErrors(async (request: Request) => {
     const stored = await loadRagConfig(tx);
     const saved = await saveRagConfig({ ...parsed.data, chatEnabled: parsed.data.chatEnabled ?? stored.chatEnabled }, admin.id, tx);
     if (!saved.ok) return saved;
-    const queued = saved.row.enabled ? await queueAllRagTerms(tx) : 0;
-    const queuedMeetings = saved.row.enabled ? await queueAllMeetingDocuments(tx) : 0;
-    const queuedWikiPages = saved.row.enabled ? await queueAllWikiPages(tx) : 0;
+    const reindex = saved.row.enabled && !sameIndexConfig(stored, saved.row);
+    const queued = reindex ? await queueAllRagTerms(tx) : 0;
+    const queuedMeetings = reindex ? await queueAllMeetingDocuments(tx) : 0;
+    const queuedWikiPages = reindex ? await queueAllWikiPages(tx) : 0;
     return { ...saved, queued, queuedMeetings, queuedWikiPages };
   });
   if (!result.ok) return apiError("validation_failed", result.problems[0] ?? "RAG 검색 설정을 확인해 주세요.", 400, { formErrors: result.problems });

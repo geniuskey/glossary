@@ -80,6 +80,7 @@ function parseIdentityView(value: string): IdentityReviewView {
 export default async function FieldCompletionPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (user.role === "viewer") redirect("/sheet");
 
   const params = await searchParams;
   const field = parseField(scalar(params, "field"));
@@ -130,6 +131,7 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
 
           {field === "identity" ? (
             <IdentityReviewPanel
+              key={`${identityView}:${query}:${page}`}
               initialCandidates={identityPage.candidates}
               query={query}
               view={identityView}
@@ -139,7 +141,7 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
             />
           ) : field === "definition" ? (
             <>
-              <DefinitionReviewPanel initialCandidates={definitionCandidates} aiAvailable={aiAvailable} />
+              <DefinitionReviewPanel key={page} initialCandidates={definitionCandidates} aiAvailable={aiAvailable} />
               {(page > 1 || definitionHasNextPage) && <nav aria-label="한줄 정의 페이지" className="mt-4 flex items-center justify-center gap-3 text-xs">
                 {page > 1 && <Link href={`/contribute/fields?field=definition&page=${page - 1}`} className="btn-quiet btn-sm">이전 페이지</Link>}
                 <span>{page}페이지</span>

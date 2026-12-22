@@ -21,7 +21,6 @@ export const PATCH = withApiErrors(async (request: Request) => {
   if (isResponse(admin)) return admin;
   const parsed = brandSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "대표 색을 확인해 주세요.", 400, parsed.error.flatten());
-  const settings = await getWorkspaceMenuSettings();
-  const saved = await saveWorkspaceMenuSettings({ ...settings, brandPreset: parsed.data.preset }, admin.id);
+  const saved = await saveWorkspaceMenuSettings({ brandPreset: parsed.data.preset }, admin.id);
   return Response.json({ preset: saved.brandPreset });
 });

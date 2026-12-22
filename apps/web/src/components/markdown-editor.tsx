@@ -264,6 +264,8 @@ export function MarkdownEditor({
   const viewRef = useRef<EditorView | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
+  // 부모에게 보냈지만 아직 value로 돌아오지 않은 내용.
+  const emittedRef = useRef<string[]>([]);
   const disabledRef = useRef(disabled);
   const maxLengthRef = useRef(maxLength);
   const readOnlyCompartmentRef = useRef(new Compartment());
@@ -503,7 +505,11 @@ export function MarkdownEditor({
           maxLengthCompartmentRef.current.of(maxLengthExtension(maxLength)),
           livePreviewCompartmentRef.current.of(modeExtension(mode === "preview" ? lastEditModeRef.current : mode)),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) {
+              const text = update.state.doc.toString();
+              emittedRef.current = [...emittedRef.current.slice(-20), text];
+              onChangeRef.current(text);
+            }
             if (update.docChanged || update.selectionSet) {
               const next = formatStateOf(update.state);
               if (!sameFormatState(next, formatRef.current)) {
@@ -707,6 +713,13 @@ export function MarkdownEditor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    // 빠르게 입력하면 한 글자 전에 보낸 값이 늦게 돌아온다. 그걸 바깥의 변경으로 보고 되쓰면
+    // 방금 친 글자가 지워지고 커서가 튄다.
+    const echoed = emittedRef.current.lastIndexOf(value);
+    if (echoed >= 0) {
+      emittedRef.current = emittedRef.current.slice(echoed + 1);
+      if (emittedRef.current.length > 0) return;
+    }
     const current = view.state.doc.toString();
     if (current !== value) view.dispatch({ changes: { from: 0, to: current.length, insert: value } });
   }, [value]);

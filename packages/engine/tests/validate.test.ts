@@ -225,3 +225,50 @@ describe("표기 정규화와 문서 투영의 일치", () => {
     expect(result.findings).toEqual([expect.objectContaining({ start: 0, end: text.length })]);
   });
 });
+
+describe("Markdown 구조와 문장 경계", () => {
+  const lexicon = compileLexicon([
+    { termId: "1", slug: "exposure-time", text: "노출시간", kind: "canonical" },
+    { termId: "2", slug: "image-sensor", text: "이미지센서", kind: "canonical" },
+    { termId: "3", slug: "old", text: "노광", kind: "forbidden" },
+  ]);
+  const found = (document: string) => validateDocument(document, lexicon, { includeHighlights: true, extractUnregistered: false })
+    .highlights!.map((item) => item.text);
+
+  test("제목·문단·목록·문장을 넘어 이어 붙인 글자는 용어가 아니다", () => {
+    for (const document of ["## 노출\n\n시간을 줄인다.", "# 노출\n시간", "노출\r\n\r\n시간", "- 노출\n- 시간", "노출\n1. 시간", "값은 노출. 시간은 길다"]) {
+      expect(found(document), JSON.stringify(document)).toEqual([]);
+    }
+  });
+
+  test("문단 안에서 접힌 줄과 약어 마침표는 그대로 잇는다", () => {
+    expect(found("이미지\n센서를 쓴다")).toEqual(["이미지\n센서"]);
+    expect(found("이미지-센서와 이미지 센서")).toEqual(["이미지-센서", "이미지 센서"]);
+    const names = compileLexicon([{ termId: "1", slug: "us", text: "U.S. Army", kind: "canonical" }]);
+    expect(validateDocument("U.S. Army", names).stats.matched).toBe(1);
+  });
+
+  test("한 줄 코드가 문서 끝까지 검사를 끄지 않고, 긴 펜스 안의 짧은 펜스는 본문이다", () => {
+    expect(found("```npm install``` 를 실행한다.\n\n노광 금지")).toEqual(["노광"]);
+    expect(validateDocument("````\n```\n노광\n```\n````\n노광", lexicon).findings.map((item) => item.start)).toEqual([21]);
+    expect(found("```\n노광\n``` 아님\n노광\n```")).toEqual([]);
+  });
+
+  test("링크 주소는 검사하지 않고 링크 글자는 검사한다", () => {
+    expect(found("[노광](docs/노광_(1).md)")).toEqual(["노광"]);
+  });
+
+  test("복수 접미사와 '이다' 과거형도 받는다", () => {
+    expect(found("이미지센서들은 이미지센서였습니다. 이미지센서이거나")).toHaveLength(3);
+    expect(found("이미지센서인지")).toEqual([]);
+  });
+
+  test("매칭과 코드 조각이 수만 개인 문서도 선형 시간에 끝난다", () => {
+    const document = "`code` 이미지센서의 노출시간은 노광 WidgetX\n".repeat(40_000);
+    const started = performance.now();
+    const result = validateDocument(document, lexicon, { includeHighlights: true });
+    expect(result.stats.matched).toBe(120_000);
+    // 제곱으로 느려지던 구현은 이 크기에서 1분을 넘겼다. 느린 CI에서도 흔들리지 않게 넉넉히 잡는다.
+    expect(performance.now() - started).toBeLessThan(15_000);
+  }, 120_000);
+});

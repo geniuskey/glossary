@@ -1,5 +1,6 @@
 import { eq, type InferSelectModel } from "drizzle-orm";
 import { ssoConfig } from "@glossary/db";
+import { canReuseStoredSecrets } from "@/lib/ai/config";
 import { getDb } from "@/lib/db";
 import { initialPasswordLoginEnabled } from "@/lib/auth/policy";
 import { oauth2ProxyDefaultSelected, oauth2ProxyEnabled } from "./proxy-headers";
@@ -155,6 +156,13 @@ export async function saveSsoConfig(patch: SsoConfigPatch, updatedBy: string | n
   };
 
   const problems = validateSsoConfig(next);
+  // 시크릿 칸을 비우면 저장된 값을 유지하므로, 토큰 엔드포인트만 다른 서버로 바꾸면 다음 로그인이
+  // 저장된 시크릿을 그 서버로 보낸다. AI·RAG 설정과 같은 규칙으로 다시 입력받는다. 꺼진 상태로
+  // 먼저 바꿔 두고 나중에 켜는 우회를 막으려고 모드와 상관없이 검사한다.
+  if (!clientSecret && next.clientSecret && current.tokenEndpoint && next.tokenEndpoint
+    && !canReuseStoredSecrets(current.tokenEndpoint, next.tokenEndpoint)) {
+    problems.push("토큰 엔드포인트의 서버가 바뀌었습니다. 클라이언트 시크릿을 다시 입력해 주세요.");
+  }
   if (problems.length > 0) return { ok: false, problems };
 
   const [saved] = await getDb()

@@ -1,7 +1,7 @@
 import { z } from "zod/v3";
 import { apiError, methodStubs, withApiErrors } from "@/lib/api-error";
 import { requireAuth, isResponse } from "@/lib/auth/require";
-import { duplicateCandidates, duplicateInputSchema, listDuplicateReviewPairs, reviewDuplicates, saveDuplicateDecision, type DuplicateInput } from "@/lib/ai/duplicate-review";
+import { duplicateCandidates, duplicateInputSchema, listDuplicateReviewPairs, reviewDuplicates, DuplicateDecisionConflict, saveDuplicateDecision, type DuplicateInput } from "@/lib/ai/duplicate-review";
 import { getTermByIdOrSlug } from "@/lib/terms/query";
 import { currentRevisionNumber } from "@/lib/terms/update";
 import { mergeTerms } from "@/lib/terms/merge";
@@ -83,7 +83,10 @@ export const PATCH = withApiErrors(async (request: Request) => {
       });
       return Response.json(result);
     } catch (error) {
-      return apiError("operation_conflict", error instanceof Error ? error.message : "검토 결과를 저장하지 못했습니다.", 409);
+      // Drizzle 예외의 message는 SQL 원문과 바인딩 값이다. 약속된 충돌만 메시지를 내보내고
+      // 나머지는 withApiErrors에 맡긴다.
+      if (error instanceof DuplicateDecisionConflict) return apiError("operation_conflict", error.message, 409);
+      throw error;
     }
   }
   try {

@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { WikiEditor } from "@/components/wiki-editor";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDomains } from "@/lib/terms/domains";
+import { canSaveWikiPage } from "@/lib/wiki/permissions";
 import { getWikiPageBySlug, listWikiTagOptions, toWikiPageWire } from "@/lib/wiki/store";
 import { decodeRouteParam } from "@/lib/ui/route-param";
 
@@ -16,6 +17,8 @@ export default async function EditWikiPage({ params }: { params: Promise<{ slug:
   if (user.role === "viewer") redirect(`/w/${encodeURIComponent(slug)}`);
   const [page, domains, tags] = await Promise.all([getWikiPageBySlug(slug), listDomains(), listWikiTagOptions()]);
   if (!page) notFound();
+  // 저장할 수 없는 문서의 편집 화면을 열어 주면 다 고친 뒤에야 거절된다.
+  if (!canSaveWikiPage(user.role === "admin", page.status)) redirect(`/w/${encodeURIComponent(page.slug)}`);
   return <AppShell user={user} title={`${page.title} 편집`} current="wiki" roomy dense>
     {/* w/new와 같은 이유로 좁은 화면에서만 제목과 돌아갈 곳을 적는다. */}
     <header className="mb-3 flex min-w-0 items-center gap-3 border-b border-line pb-2 lg:hidden">

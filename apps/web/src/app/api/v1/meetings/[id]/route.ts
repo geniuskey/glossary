@@ -52,7 +52,9 @@ export const PATCH = withApiErrors(async (request: Request, context: RouteContex
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "회의록 수정 내용을 확인해 주세요.", 400, parsed.error.flatten());
   if (parsed.data.domain) {
-    const resolved = await resolveDomains(parsed.data.domain);
+    // 분류 체계에서 지워진 도메인이 이미 붙어 있으면 그 값은 그대로 다시 보낼 수 있어야 한다.
+    const current = await getMeetingDocument(id);
+    const resolved = await resolveDomains(parsed.data.domain, current?.domain);
     if (resolved.unknown.length) return unknownDomainsResponse(resolved.unknown);
     parsed.data.domain = resolved.labels;
   }

@@ -198,3 +198,28 @@ test("용어 저장이 최신 리비전 대기열을 만들고 pgvector 색인·
   expect(latestDocuments.length).toBeGreaterThanOrEqual(2);
   expect(latestDocuments.every((document) => document.revision === 2)).toBe(true);
 });
+
+test("전체 재색인으로 다시 넣은 항목도 완료 상태가 된다", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => embeddingResponse(JSON.parse(String(init?.body)).input)));
+  const { term } = await createTerm({ nameEn: `Requeue-${randomUUID()}`, definitionMd: "재색인", domain: [], surfaces: [] }, null);
+  termIds.push(term.id);
+  const { queueAllRagTerms } = await import("../src/lib/rag/indexer.js");
+  await db.transaction(async (tx) => { await queueAllRagTerms(tx); });
+  for (let index = 0; index < 50 && await processRagIndexQueue(20); index += 1);
+  const [queue] = await db.select().from(ragIndexQueue).where(eq(ragIndexQueue.termId, term.id));
+  expect(queue?.status).toBe("ready");
+}, 30_000);
+
+test("RAG를 끄면 대기열을 건드리지 않는다", async () => {
+  const { term } = await createTerm({ nameEn: `Disabled-${randomUUID()}`, definitionMd: "꺼짐", domain: [], surfaces: [] }, null);
+  termIds.push(term.id);
+  await db.update(ragConfig).set({ enabled: false });
+  try {
+    expect(await processRagIndexQueue(5)).toBe(0);
+    await db.insert(ragIndexQueue).values({ termId: term.id, revision: 1 }).onConflictDoUpdate({ target: ragIndexQueue.termId, set: { status: "queued" } });
+    expect(await processRagIndexQueue(5)).toBe(0);
+    expect((await db.select().from(ragIndexQueue).where(eq(ragIndexQueue.termId, term.id)))[0]).toMatchObject({ status: "queued" });
+  } finally {
+    await db.update(ragConfig).set({ enabled: true });
+  }
+});

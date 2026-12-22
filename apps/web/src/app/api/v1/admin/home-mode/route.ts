@@ -21,7 +21,6 @@ export const PATCH = withApiErrors(async (request: Request) => {
   if (isResponse(admin)) return admin;
   const parsed = homeModeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "홈 입력 방식을 확인해 주세요.", 400, parsed.error.flatten());
-  const settings = await getWorkspaceMenuSettings();
-  const saved = await saveWorkspaceMenuSettings({ ...settings, homeMode: parsed.data.mode }, admin.id);
+  const saved = await saveWorkspaceMenuSettings({ homeMode: parsed.data.mode }, admin.id);
   return Response.json({ mode: saved.homeMode });
 });

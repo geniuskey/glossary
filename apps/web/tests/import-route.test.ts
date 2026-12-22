@@ -283,3 +283,12 @@ test("R134: Content-Length 검사를 통과한 요청도 file.size가 10MB를 �
   const parsed = await res.json();
   expect(parsed.error.code).toBe("payload_too_large");
 });
+
+test("엑셀이 아닌 내용을 xlsx로 올리면 500이 아니라 400이다", async () => {
+  const token = await makeWriteKey();
+  const form = new FormData();
+  form.set("file", new File(["PK 아님"], "broken.xlsx"));
+  const response = await importPost(new Request("http://x/api/v1/import", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toEqual(expect.any(String));
+});

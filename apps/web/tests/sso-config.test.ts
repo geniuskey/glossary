@@ -198,3 +198,13 @@ test("OAuth 2.0은 userinfo가 필수지만 Issuer와 JWKS는 요구하지 않�
   expect(validateSsoConfig(oauth).join(" ")).toContain("사용자 정보");
   expect(validateSsoConfig({ ...oauth, userinfoEndpoint: "https://idp.example.com/me" })).toEqual([]);
 });
+
+test("토큰 엔드포인트의 서버를 바꾸면 저장된 시크릿을 그 서버로 보내지 않게 다시 입력받는다", async () => {
+  expect(await saveSsoConfig({ ...READY }, null)).toMatchObject({ ok: true });
+  const { clientSecret: _secret, ...withoutSecret } = READY;
+  const moved = await saveSsoConfig({ ...withoutSecret, tokenEndpoint: "https://other.example.net/token" }, null);
+  expect(moved).toMatchObject({ ok: false });
+  expect(JSON.stringify(moved)).toContain("시크릿을 다시 입력");
+  expect((await loadSsoConfig()).tokenEndpoint).toBe(READY.tokenEndpoint);
+  expect(await saveSsoConfig({ ...withoutSecret, tokenEndpoint: "https://idp.example.com/oauth/token" }, null)).toMatchObject({ ok: true });
+});

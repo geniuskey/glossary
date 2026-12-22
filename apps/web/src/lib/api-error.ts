@@ -1,3 +1,5 @@
+import { sqlState } from "@/lib/postgres-error";
+
 export type ApiErrorCode =
   | "validation_failed"
   | "unauthorized"
@@ -151,6 +153,13 @@ export function withApiErrors<A extends unknown[]>(
     try {
       return await handler(...args);
     } catch (err) {
+      // Postgres의 text와 jsonb는 NUL(U+0000)을 담지 못해 22021/22P05로 거절한다. 다시 보내도
+      // 성공할 수 없는 입력이라 500(나중에 재시도)이 아니라 400으로 알린다. 모든 자유 입력
+      // 필드에 해당하므로 라우트마다 거르지 않고 여기서 한 번에 바꾼다.
+      const state = sqlState(err);
+      if (state === "22021" || state === "22P05") {
+        return apiError("validation_failed", "입력에 저장할 수 없는 문자가 있습니다.", 400);
+      }
       // DB 드라이버 예외에는 SQL과 바인딩 파라미터가 포함될 수 있다. 원시
       // 예외·스택을 그대로 남기지 않고 장애 분류에 필요한 최소 메타데이터만
       // 기록해 비밀값과 사용자 입력의 로그 유출을 막는다.

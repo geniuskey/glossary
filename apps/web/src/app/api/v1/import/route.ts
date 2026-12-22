@@ -66,12 +66,19 @@ export const POST = withApiErrors(async (request: Request) => {
   }
 
   const [categoryOptions, domainOptions] = await Promise.all([listBusinessCategories(), listDomains()]);
-  const { rows, errors, fileErrors, ignoredHeaders } = await parseGlossaryWorkbook(
-    bytes,
-    categoryOptions.map((category) => category.key),
-    undefined,
-    domainOptions.map((domain) => domain.label),
-  );
+  let parsed;
+  try {
+    parsed = await parseGlossaryWorkbook(
+      bytes,
+      categoryOptions,
+      undefined,
+      domainOptions.map((domain) => domain.label),
+    );
+  } catch {
+    // ExcelJS는 확장자만 바꾼 csv·잘린 xlsx에 예외를 던진다. 다시 올려도 같은 결과라 500이 아니다.
+    return apiError("validation_failed", "파일을 읽지 못했습니다. xlsx 형식과 내용을 확인해 주세요.", 400);
+  }
+  const { rows, errors, fileErrors, ignoredHeaders } = parsed;
 
   // R119: 행 수 상한. computeVerdict(apply.ts)가 findDuplicates를 행마다 부르지
   // 않도록 이미 배치로 바꿨지만, 그래도 상한 자체가 없으면 배치 쿼리 하나가

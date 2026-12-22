@@ -1,9 +1,10 @@
 import "server-only";
 
 import { and, asc, eq, sql } from "drizzle-orm";
-import { domains, terms } from "@glossary/db";
+import { domains, meetingDocuments, terms, wikiPages } from "@glossary/db";
 import { getDb } from "@/lib/db";
-import { recordCatalogChanges } from "./catalog-revisions";
+import { getTermQualitySettings } from "@/lib/workspace/term-quality";
+import { moveDocumentDomain, recordCatalogChanges } from "./catalog-revisions";
 import { firstUnusedDomainColor } from "./domain-colors";
 import { uniqueDomainKey } from "./domain-catalog";
 import { domainLabelKey, normalizeDomainLabel, resolveDomainLabels, unknownDomainsMessage, type ResolvedDomains } from "./domain-label";
@@ -123,7 +124,9 @@ export async function updateDomain(
         .set({ domain: sql`array_replace(${terms.domain}, ${current.label}, ${normalized})` })
         .where(sql`${terms.domain} @> array[${current.label}]::text[]`)
         .returning({ id: terms.id });
-      await recordCatalogChanges(tx, changed, `도메인 이름 변경 · ${current.label}`);
+      const message = `도메인 이름 변경 · ${current.label}`;
+      await recordCatalogChanges(tx, changed, message, await getTermQualitySettings(tx));
+      await moveDocumentDomain(tx, current.label, normalized, message);
     }
     return "ok" as const;
   });
@@ -153,14 +156,24 @@ export async function deleteDomain(key: string, allowInUse = false): Promise<"ok
       .select({ count: sql<number>`count(*)::int` })
       .from(terms)
       .where(sql`${terms.domain} @> array[${current.label}]::text[]`);
-    if ((usage?.count ?? 0) > 0 && !allowInUse) return "in_use" as const;
+    if (!allowInUse) {
+      // 위키·회의록만 쓰는 도메인도 사용 중이다. 관리자가 아니면 공개 문서의 분류를 뗄 수 없다.
+      const label = sql`array[${current.label}]::text[]`;
+      const [documents] = await tx.select({
+        used: sql<boolean>`exists (select 1 from ${wikiPages} where ${wikiPages.domain} @> ${label})
+          or exists (select 1 from ${meetingDocuments} where ${meetingDocuments.domain} @> ${label})`,
+      }).from(sql`(select 1) as one`);
+      if ((usage?.count ?? 0) > 0 || documents?.used) return "in_use" as const;
+    }
+    const message = `도메인 삭제 · ${current.label}`;
+    await moveDocumentDomain(tx, current.label, null, message);
     if ((usage?.count ?? 0) > 0) {
       const changed = await tx
         .update(terms)
         .set({ domain: sql`array_remove(${terms.domain}, ${current.label})` })
         .where(sql`${terms.domain} @> array[${current.label}]::text[]`)
         .returning({ id: terms.id });
-      await recordCatalogChanges(tx, changed, `도메인 삭제 · ${current.label}`);
+      await recordCatalogChanges(tx, changed, message, await getTermQualitySettings(tx));
     }
     await tx.delete(domains).where(eq(domains.key, key));
     return "ok" as const;

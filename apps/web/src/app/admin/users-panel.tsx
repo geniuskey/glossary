@@ -268,7 +268,7 @@ export function UsersPanel({ initialUsers, viewerId }: { initialUsers: ManagedUs
                 autoComplete="off"
                 autoFocus
                 onChange={(event) => setAgentName(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void createAgent(); } }}
+                onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void createAgent(); } }}
                 placeholder="예: Codex, Hermes"
                 className="field"
               />

@@ -3,7 +3,7 @@ import { and, asc, eq, lt, sql, type InferSelectModel } from "drizzle-orm";
 import { meetingDocuments, meetingRagDocuments, meetingRagIndexQueue, ragConfig, RAG_VECTOR_DIMENSIONS } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import { AiProviderError } from "@/lib/ai/provider";
-import { loadRagConfig, runtimeEmbeddingConfig, type RagDatabase } from "./config";
+import { loadRagConfig, sameIndexConfig, runtimeEmbeddingConfig, type RagDatabase } from "./config";
 import { requeueDocuments } from "./requeue";
 import { embedTexts } from "./provider";
 import type { AiRunContext } from "@/lib/ai/observability-values";
@@ -176,17 +176,6 @@ function providerErrorMessage(error: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, ERROR_MAX_LENGTH);
 }
 
-function sameIndexConfig(left: MeetingConfigRow, right: MeetingConfigRow): boolean {
-  return left.enabled === right.enabled
-    && left.embeddingProvider === right.embeddingProvider
-    && left.embeddingBaseUrl === right.embeddingBaseUrl
-    && left.embeddingModel === right.embeddingModel
-    && left.embeddingApiKeyEncrypted === right.embeddingApiKeyEncrypted
-    && left.embeddingCustomHeadersEncrypted === right.embeddingCustomHeadersEncrypted
-    && left.chunkSize === right.chunkSize
-    && left.chunkOverlap === right.chunkOverlap;
-}
-
 async function releaseClaimedMeetingJob(job: MeetingQueueRow): Promise<void> {
   await getDb().update(meetingRagIndexQueue).set({
     status: "queued",
@@ -288,6 +277,9 @@ async function indexMeetingJob(job: MeetingQueueRow, config: MeetingConfigRow, t
 
 export async function processMeetingRagIndexQueue(limit = 8): Promise<number> {
   await recoverStaleMeetingJobs();
+  // 꺼져 있으면 작업을 집지 않는다. 집었다 놓으면 시도한 것으로 세어져 워커가 쉬지 않고
+  // 같은 행을 다시 쓴다.
+  if (!(await loadRagConfig()).enabled) return 0;
   let attempted = 0;
   for (let index = 0; index < Math.max(0, Math.min(32, limit)); index += 1) {
     const job = await claimNextMeetingJob();

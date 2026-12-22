@@ -137,7 +137,8 @@ export async function researchGlossary(
   for (let round = 0; round < MAX_RESEARCH_ROUNDS && queries.length < MAX_TOTAL_SEARCHES; round += 1) {
     tracer.checkAborted();
     const planId = tracer.start("plan", "찾은 근거 검토");
-    let raw: string;
+    let raw: string | null = null;
+    let planFailed = false;
     try {
       raw = await completeAi(config, [
         { role: "system", content: [
@@ -152,10 +153,12 @@ export async function researchGlossary(
           `FOUND=${JSON.stringify(foundSummary(grounding))}`,
         ].join("\n") },
         ...history.slice(-4), { role: "user", content: question },
-      ], 600, { jsonOutput: true, context: { ...telemetry, operation: "chat.research.plan" } });
-    } catch (error) {
-      tracer.finish(planId, { status: "failed", label: "근거 검토에 실패했습니다" });
-      throw error;
+      ], 1_500, { jsonOutput: true, context: { ...telemetry, operation: "chat.research.plan" } });
+    } catch {
+      // 추가 검색을 정하는 보조 호출이다. 이것이 늦거나 실패했다고 이미 찾은 근거까지 버리지 않는다.
+      planFailed = true;
+      tracer.finish(planId, { status: "failed", label: "근거 검토에 실패해 찾은 근거로 답변합니다" });
+      tracer.checkAborted();
     }
     const plan = parseResearchPlan(raw);
     const next = plan && !plan.done ? pickNewSearches(plan.searches, queries, Math.min(MAX_SEARCHES_PER_ROUND, MAX_TOTAL_SEARCHES - queries.length)) : [];
@@ -167,6 +170,7 @@ export async function researchGlossary(
     });
     if (!next.length) break;
     await runSearches(next);
+    if (planFailed) break;
   }
 
   return { grounding, queries };

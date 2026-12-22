@@ -86,7 +86,7 @@ export async function answerWithEvidence(config: AiRuntimeConfig, question: stri
     ].join("\n");
     const raw = await completeAi(config, [
       { role: "system", content: system }, ...history.slice(-8), { role: "user", content: question },
-    ], 5000, { jsonOutput: true, context: { ...context, operation: "chat.grounded-answer" } });
+    ], 5000, { jsonOutput: true, timeoutMs: 180_000, context: { ...context, operation: "chat.grounded-answer" } });
     const result = validateGroundedAnswer(parseAiJson(typeof raw === "string" ? raw : ""), evidence);
     if (result) return result;
 
@@ -102,7 +102,7 @@ export async function answerWithEvidence(config: AiRuntimeConfig, question: stri
         `ALLOWED_EVIDENCE_IDS=${JSON.stringify(evidence.map((item) => item.id))}`,
       ].join("\n") },
       { role: "user", content: `RAW_MODEL_RESPONSE=${JSON.stringify(typeof raw === "string" ? raw.slice(0, 12_000) : "")}` },
-    ], 3000, { jsonOutput: true, context: { ...context, operation: "chat.grounded-answer.repair" } });
+    ], 3000, { jsonOutput: true, timeoutMs: 180_000, context: { ...context, operation: "chat.grounded-answer.repair" } });
     return validateGroundedAnswer(parseAiJson(typeof repaired === "string" ? repaired : ""), evidence);
   };
   // 조사 루프를 거친 질문은 거기서 검색을 끝냈다. 여기서 또 찾으면 화면의 단계 기록에 없는 검색이 생긴다.

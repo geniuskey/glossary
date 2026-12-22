@@ -39,6 +39,7 @@ import {
   parseClipboardMatrix,
   planCell,
   planClear,
+  carryEdit,
   planFill,
   planPaste,
   planHeaderImport,
@@ -298,6 +299,11 @@ export function TermsGrid(props: TermsGridProps) {
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const deleteInFlightRef = useRef(false);
   const toastSeq = useRef(0);
+  // 편집을 끝낸 blur가 표의 다른 칸이 아닌 곳(검색창, 새 용어 입력칸)으로 가는 중인지. 이때 셀로
+  // 포커스를 되돌리면 사용자가 누른 입력칸에 글자를 칠 수 없다.
+  const leavingRef = useRef(false);
+  const fillDownRef = useRef<() => void>(() => undefined);
+  const createInFlightRef = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categoryOptions = useMemo(
@@ -318,11 +324,19 @@ export function TermsGrid(props: TermsGridProps) {
 
   // 서버에서 새 목록이 오면(검색/정렬/페이지 이동, router.refresh) 그대로 갈아탄다.
   // 편집 중이던 좌표와 실패 표시는 다른 행을 가리키게 되므로 함께 버린다.
+  // 다만 입력하던 칸은 같은 용어를 따라간다. 새 용어 추가나 다른 칸 저장이 목록을 새로 읽을 때마다
+  // 치고 있던 내용이 사라지면 안 된다.
   useEffect(() => {
+    const current = editingRef.current;
+    const column = current ? columns[current.c] : undefined;
+    const kept = current && column ? carryEdit(rowsRef.current, props.rows, current, column.key) : null;
+    rowsRef.current = props.rows;
     setRows(props.rows);
-    editingRef.current = null;
-    setEditing(null);
-    setSel(null);
+    editingRef.current = kept?.edit ?? null;
+    setEditing(editingRef.current);
+    setSel(kept ? { anchor: { r: kept.edit.r, c: kept.edit.c }, focus: { r: kept.edit.r, c: kept.edit.c } } : null);
+    if (kept?.changedElsewhere) pushToast({ tone: "conflict", text: "입력하는 동안 이 칸의 값이 바뀌었습니다. 저장하면 지금 입력한 내용으로 덮어씁니다." });
+    setToasts((prev) => prev.filter((toast) => !toast.refresh));
     setPicked(new Set());
     setFailedRows(new Set());
   }, [props.rows]);
@@ -385,7 +399,10 @@ export function TermsGrid(props: TermsGridProps) {
 
   useEffect(() => {
     if (!drag) return;
-    const stop = () => setDrag(null);
+    const stop = () => {
+      if (drag === "fill") fillDownRef.current();
+      setDrag(null);
+    };
     window.addEventListener("mouseup", stop);
     return () => window.removeEventListener("mouseup", stop);
   }, [drag]);
@@ -415,7 +432,7 @@ export function TermsGrid(props: TermsGridProps) {
   // 활성 셀로 포커스를 옮기고, sticky 머리글·고정 열을 뺀 실제 가시 영역 안에
   // 넣는다. scrollIntoView는 가려진 부분도 보인다고 판단해 직접 보정해야 한다.
   useLayoutEffect(() => {
-    if (!sel || editing) return;
+    if (!sel || editing || leavingRef.current) return;
     const el = bodyRef.current?.querySelector<HTMLElement>(`[data-cell="${sel.focus.r}:${sel.focus.c}"]`);
     const scroller = scrollRef.current;
     if (!el || !scroller) return;
@@ -579,6 +596,9 @@ export function TermsGrid(props: TermsGridProps) {
     const nameEn = draft.nameEn.trim();
     const nameKo = draft.nameKo.trim();
     if (!nameEn && !nameKo) return;
+    // creating 상태는 다음 렌더에야 보인다. Enter를 빠르게 두 번 누르면 용어가 둘 생긴다.
+    if (createInFlightRef.current) return;
+    createInFlightRef.current = true;
 
     setCreating(true);
     try {
@@ -593,8 +613,9 @@ export function TermsGrid(props: TermsGridProps) {
         return;
       }
       const body = (await res.json()) as TermWriteResponse;
-      setDraft({ nameEn: "", nameKo: "" });
-      draftRef.current?.focus();
+      // 저장을 기다리는 동안 다음 용어를 적기 시작했을 수 있다. 보낸 내용 그대로일 때만 비운다.
+      setDraft((current) => current.nameEn.trim() === nameEn && current.nameKo.trim() === nameKo ? { nameEn: "", nameKo: "" } : current);
+      if (!document.activeElement || document.activeElement === document.body || document.activeElement.closest("button")) draftRef.current?.focus();
       pushToast({ tone: "ok", text: "용어를 추가했습니다.", href: `/g/${body.term.slug}`, actionLabel: "새 용어 열기" });
       router.refresh();
       if (body.warnings.length > 0) {
@@ -603,6 +624,7 @@ export function TermsGrid(props: TermsGridProps) {
     } catch {
       pushToast({ tone: "error", text: "네트워크 오류로 추가하지 못했습니다." });
     } finally {
+      createInFlightRef.current = false;
       setCreating(false);
     }
   }
@@ -923,6 +945,8 @@ export function TermsGrid(props: TermsGridProps) {
     if (!range || range.r0 === range.r1) return;
     void commit(planFill(rows, columns, range), "아래로 채우기");
   }
+
+  fillDownRef.current = fillDown;
 
   function tabFromCell(event: React.KeyboardEvent, r: number, c: number) {
     event.preventDefault();
@@ -1265,6 +1289,12 @@ export function TermsGrid(props: TermsGridProps) {
 
       <div
         ref={scrollRef}
+        onBlurCapture={(event) => {
+          const to = event.relatedTarget;
+          leavingRef.current = editingRef.current !== null && to instanceof Element && !to.closest("[data-cell]");
+          // 이 blur로 끝나는 편집에만 해당한다. 남겨 두면 다음 방향키 이동에서 포커스가 따라오지 않는다.
+          setTimeout(() => { leavingRef.current = false; }, 0);
+        }}
         className="min-h-0 flex-1 overflow-auto"
         onCopy={onCopy}
         onPaste={onPaste}
@@ -1444,7 +1474,7 @@ export function TermsGrid(props: TermsGridProps) {
                         }}
                         onMouseEnter={() => {
                           if (drag === "select") selectCell(r, c, true);
-                          else if (drag === "fill" && sel) setSel({ anchor: sel.anchor, focus: { r, c: sel.focus.c } });
+                          else if (drag === "fill" && sel) setSel({ anchor: sel.anchor, focus: { r: Math.max(sel.anchor.r, r), c: sel.focus.c } });
                         }}
                         onDoubleClick={() => {
                           // 이미 열린 편집기 안에서의 더블클릭(단어 선택)까지
@@ -1453,7 +1483,7 @@ export function TermsGrid(props: TermsGridProps) {
                         }}
                         onKeyDown={(e) => onKeyDown(e, r, c)}
                         onKeyDownCapture={(e) => {
-                          if (e.key === "Tab" && isEditingCell(r, c)) tabFromCell(e, r, c);
+                          if (e.key === "Tab" && !e.nativeEvent.isComposing && isEditingCell(r, c)) tabFromCell(e, r, c);
                         }}
                         className={cx(
                           "group/cell relative border-b border-r border-b-grid border-r-line/40 px-3 align-middle outline-none transition-[background-color] motion-reduce:transition-none",
@@ -1515,6 +1545,9 @@ export function TermsGrid(props: TermsGridProps) {
                             onMouseDown={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
+                              // 손잡이가 달린 줄이 원본이다. 여러 줄을 고른 채 끌면 첫 줄 값이
+                              // 고른 줄까지 덮으므로 원본을 이 줄로 좁힌다.
+                              if (range) setSel({ anchor: { r, c: range.c0 }, focus: { r, c: range.c1 } });
                               setDrag("fill");
                             }}
                             onDoubleClick={(e) => e.stopPropagation()}
@@ -1780,16 +1813,15 @@ export function TermsGrid(props: TermsGridProps) {
                 <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => router.refresh()}>
                   새로고침
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label="닫기"
-                  className="shrink-0 opacity-60 hover:opacity-100"
-                  onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-                >
-                  ×
-                </button>
-              )}
+              ) : null}
+              <button
+                type="button"
+                aria-label="닫기"
+                className="shrink-0 opacity-60 hover:opacity-100"
+                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              >
+                ×
+              </button>
             </div>
           ))}
         </div>
@@ -2951,6 +2983,7 @@ function CellEditor({
       onChange={(e) => onChange(e.target.value)}
       onBlur={() => onCommit(value, null)}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape") {
           e.preventDefault();
           onCancel();
@@ -2994,6 +3027,7 @@ function LongTextEditor({
       onChange={(e) => onChange(e.target.value)}
       onBlur={() => onCommit(value, null)}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape") {
           e.preventDefault();
           onCancel();
@@ -3137,6 +3171,7 @@ function ListEditor({
           onCommit(e.currentTarget.value, null);
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") {
             e.preventDefault();
             onCancel();

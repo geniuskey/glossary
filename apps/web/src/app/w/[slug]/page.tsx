@@ -5,6 +5,7 @@ import { MarkdownContent } from "@/components/markdown-content";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getTermByIdOrSlug } from "@/lib/terms/query";
 import { relativeTime } from "@/lib/ui/format";
+import { canSaveWikiPage } from "@/lib/wiki/permissions";
 import { getWikiPageBySlug } from "@/lib/wiki/store";
 import { decodeRouteParam } from "@/lib/ui/route-param";
 
@@ -32,7 +33,7 @@ export default async function WikiDetailPage({ params }: { params: Promise<{ slu
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight text-ink">{page.title}</h1>
             <div className="flex shrink-0 gap-2">
-              <Link href={`/w/${page.slug}/edit`} className="btn-primary btn-sm">편집</Link>
+              {user.role !== "viewer" && canSaveWikiPage(user.role === "admin", page.status) && <Link href={`/w/${page.slug}/edit`} className="btn-primary btn-sm">편집</Link>}
               <Link href="/w/new" className="btn-ghost btn-sm">새 문서</Link>
             </div>
           </div>

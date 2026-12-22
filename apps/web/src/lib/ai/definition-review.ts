@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { definitionReviewSuggestions, termRevisions, terms } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import { displayName } from "@/lib/ui/format";
@@ -40,6 +40,8 @@ export async function listDefinitionReviewCandidates(limit = 100, userId: string
     fullNameKo: terms.fullNameKo,
     bodyMd: terms.bodyMd,
   }).from(terms).where(and(
+    // 병합된 용어는 편집할 수 없어 초안을 만들어도 승인이 실패한다.
+    isNull(terms.replacedById),
     sql`btrim(coalesce(${terms.bodyMd}, '')) <> ''`,
     sql`btrim(coalesce(${terms.definitionMd}, '')) = ''`,
   )).orderBy(asc(terms.updatedAt), asc(terms.id)).limit(Math.min(200, Math.max(1, limit))).offset(Math.max(0, offset));

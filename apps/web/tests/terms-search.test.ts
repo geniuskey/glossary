@@ -201,3 +201,8 @@ test("suggestTerms: limit과 빈 정규화를 지킨다", async () => {
   expect(await suggestTerms("   ")).toEqual([]);
   expect(await suggestTerms("---")).toEqual([]);
 });
+
+test("검색어의 %와 _는 와일드카드가 아니라 글자다", async () => {
+  const { escapeLike } = await import("../src/lib/sql-like.js");
+  expect(escapeLike("50%_\\a")).toBe("50\\%\\_\\\\a");
+});

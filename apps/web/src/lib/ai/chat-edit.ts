@@ -37,7 +37,7 @@ export async function classifyChatIntent(config: AiRuntimeConfig, question: stri
       `PENDING_CREATION=${JSON.stringify(teachingDraft ? { nameEn: teachingDraft.nameEn, nameKo: teachingDraft.nameKo } : null)}`,
     ].join("\n") },
     ...history.slice(-6), { role: "user", content: question },
-  ], 500, { jsonOutput: true, context: { ...context, operation: "chat.intent" } });
+  ], 1_500, { jsonOutput: true, context: { ...context, operation: "chat.intent" } });
   return intentSchema.safeParse(readAiJson(raw));
 }
 
@@ -51,7 +51,7 @@ export async function proposeChatEdit(config: AiRuntimeConfig, question: string,
       `PENDING_EDIT=${JSON.stringify(previous ? { title: previous.title, slug: previous.slug } : null)}`,
     ].join("\n") },
     ...history.slice(-6), { role: "user", content: question },
-  ], 600, { jsonOutput: true, context: { ...context, operation: "chat.edit.select" } });
+  ], 1_500, { jsonOutput: true, context: { ...context, operation: "chat.edit.select" } });
   const selected = z.object({ slug: z.string().nullable(), clarification: z.string().max(1000) }).safeParse(readAiJson(selection));
   if (!selected.success || !selected.data.slug || !grounding.sources.some((source) => source.slug === selected.data.slug)) {
     return { answer: selected.success && selected.data.clarification ? selected.data.clarification : "수정할 용어를 특정하지 못했습니다. 정확한 용어 이름과 도메인을 알려주세요." };
@@ -81,7 +81,7 @@ export async function proposeChatEdit(config: AiRuntimeConfig, question: string,
       `TERM=${JSON.stringify(before)}`, `DOMAINS=${JSON.stringify(domains)}`, `CATEGORIES=${JSON.stringify(categories)}`,
       `PREVIOUS_PROPOSAL=${JSON.stringify(previous?.termId === term.id ? previous.patch : null)}`,
     ].join("\n") }, ...history.slice(-6), { role: "user", content: question },
-  ], 8_000, { jsonOutput: true, context: { ...context, operation: "chat.edit.propose" } });
+  ], 8_000, { jsonOutput: true, timeoutMs: 180_000, context: { ...context, operation: "chat.edit.propose" } });
   const envelope = z.object({ patch: z.unknown(), reason: z.string().trim().min(1).max(2000) }).safeParse(readAiJson(raw));
   if (!envelope.success) return { answer: "수정안을 해석하지 못했습니다. 변경할 필드와 내용을 다시 알려주세요." };
   const parsed = chatEditPatchSchema.safeParse(envelope.data.patch);

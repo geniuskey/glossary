@@ -45,6 +45,5 @@ export const PATCH = withApiErrors(async (request: Request) => {
   if (isResponse(admin)) return admin;
   const parsed = menuSettingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiError("validation_failed", "메뉴 설정을 확인해 주세요.", 400, parsed.error.flatten());
-  const current = await getWorkspaceMenuSettings();
-  return Response.json({ settings: await saveWorkspaceMenuSettings({ ...current, ...parsed.data }, admin.id) });
+  return Response.json({ settings: await saveWorkspaceMenuSettings(parsed.data, admin.id) });
 });

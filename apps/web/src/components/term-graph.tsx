@@ -11,7 +11,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 import { HelpTip } from "@/components/help-tip";
 import type { GraphTerm } from "@/lib/terms/query";
@@ -558,11 +557,22 @@ export function TermGraph({
     });
   }
 
-  function handleWheel(event: ReactWheelEvent<SVGSVGElement>) {
+  function handleWheel(event: WheelEvent) {
     event.preventDefault();
     const point = graphPoint(event.clientX, event.clientY);
     updateZoom(view.scale * Math.exp(-event.deltaY * 0.0012), point);
   }
+
+  // React는 wheel을 passive로 등록해 preventDefault가 무시된다. 그러면 확대하는 동안 페이지도 함께 굴러간다.
+  const wheelRef = useRef(handleWheel);
+  wheelRef.current = handleWheel;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (event: WheelEvent) => wheelRef.current(event);
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [terms.length === 0]);
 
   function startNodeDrag(event: ReactPointerEvent<Element>, key: string) {
     event.stopPropagation();
@@ -734,7 +744,6 @@ export function TermGraph({
         onKeyDown={handleGraphKey}
         aria-labelledby="term-graph-title term-graph-description"
         className="block h-full min-h-[400px] w-full cursor-grab touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand active:cursor-grabbing sm:min-h-[460px]"
-        onWheel={handleWheel}
         onPointerDown={startPan}
         onPointerMove={movePointer}
         onPointerUp={endPointer}

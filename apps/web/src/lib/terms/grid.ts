@@ -688,6 +688,28 @@ export function planFill(
   return buildPlan(entries);
 }
 
+/**
+ * 목록을 새로 읽은 뒤 편집 중이던 칸을 이어 간다. 줄 번호가 아니라 용어로 찾는다 — 새 줄이 끼면
+ * 같은 번호가 다른 용어를 가리켜 입력이 엉뚱한 행에 저장된다.
+ *
+ * 아직 손대지 않은 칸은 새 값으로 바꾼다. 옛 값을 들고 있으면 포커스가 빠질 때 다른 사람의
+ * 수정을 옛 값으로 되돌려 저장한다.
+ */
+export function carryEdit(
+  previous: readonly TermRow[],
+  next: readonly TermRow[],
+  edit: { r: number; c: number; value: string },
+  key: ColumnKey,
+): { edit: { r: number; c: number; value: string }; changedElsewhere: boolean } | null {
+  const before = previous[edit.r];
+  const r = before ? next.findIndex((row) => row.id === before.id) : -1;
+  if (!before || r < 0) return null;
+  const old = cellText(before, key);
+  const fresh = cellText(next[r]!, key);
+  if (edit.value === old) return { edit: { ...edit, r, value: fresh }, changedElsewhere: false };
+  return { edit: { ...edit, r }, changedElsewhere: fresh !== old };
+}
+
 /** 선택 영역을 비운다. 종류·상태는 빈 값이 존재하지 않으므로 손대지 않는다. */
 export function planClear(
   rows: readonly TermRow[],

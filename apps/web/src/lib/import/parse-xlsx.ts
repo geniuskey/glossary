@@ -66,42 +66,67 @@ function splitList(value: string): string[] {
   return values;
 }
 
-function cellText(value: ExcelJS.CellValue): string {
+/**
+ * 셀 값을 글자로 바꾼다. exceljs는 #N/A 같은 오류, 계산값이 없는 수식, 서식 있는 링크를 객체로
+ * 주므로 String()에 맡기면 정의 칸에 "[object Object]"가 그대로 등록된다. 읽을 값이 없는
+ * 오류·수식은 빈 칸으로 본다.
+ */
+function cellText(value: unknown): string {
   if (value === null || value === undefined) return "";
-  if (typeof value === "object" && "richText" in value) return value.richText.map((part) => part.text).join("").trim();
-  if (typeof value === "object" && "text" in value) return String(value.text).trim();
-  if (typeof value === "object" && "result" in value) return String(value.result ?? "").trim();
-  return String(value).trim();
+  // 엑셀 날짜에는 시간대가 없고 exceljs가 UTC로 담아 준다. 로컬 시각으로 풀면 날짜가 밀린다.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString().replace(/T00:00:00\.000Z$/, "");
+  if (typeof value !== "object") return String(value).trim();
+  if ("richText" in value) return (value.richText as { text: string }[]).map((part) => part.text).join("").trim();
+  if ("text" in value) return cellText(value.text);
+  if ("result" in value) return cellText(value.result);
+  return "";
+}
+
+export interface ImportCategory { key: string; label: string; labelEn?: string | null }
+
+/** 내보낸 파일의 키와, 화면에서 보고 적은 이름을 모두 받는다. */
+function categoryLookup(categories: readonly (string | ImportCategory)[]): Map<string, string> {
+  const lookup = new Map<string, string>();
+  const add = (name: string | null | undefined, key: string) => {
+    const normalized = name?.trim().toLowerCase();
+    if (normalized && !lookup.has(normalized)) lookup.set(normalized, key);
+  };
+  for (const category of categories) add(typeof category === "string" ? category : category.key, typeof category === "string" ? category : category.key);
+  for (const category of categories) {
+    if (typeof category === "string") continue;
+    add(category.label, category.key);
+    add(category.labelEn, category.key);
+  }
+  return lookup;
 }
 
 export async function parseGlossaryWorkbook(
   buffer: ArrayBuffer,
-  categoryKeys: readonly string[] = BUSINESS_CATEGORIES,
+  categories: readonly (string | ImportCategory)[] = BUSINESS_CATEGORIES,
   selectedFields?: readonly ImportField[],
   domainLabels?: readonly string[],
 ): Promise<ParseResult> {
-  const categorySet = new Set<string>(categoryKeys);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
 
-  return parseWorksheet(wb.worksheets[0], categorySet, selectedFields, domainLabels);
+  return parseWorksheet(wb.worksheets[0], categoryLookup(categories), selectedFields, domainLabels);
 }
 
 export function parseGlossaryMatrix(
   matrix: readonly string[][],
-  categoryKeys: readonly string[] = BUSINESS_CATEGORIES,
+  categories: readonly (string | ImportCategory)[] = BUSINESS_CATEGORIES,
   selectedFields?: readonly ImportField[],
   domainLabels?: readonly string[],
 ): ParseResult {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("glossary");
   for (const line of matrix) ws.addRow(line);
-  return parseWorksheet(ws, new Set(categoryKeys), selectedFields, domainLabels);
+  return parseWorksheet(ws, categoryLookup(categories), selectedFields, domainLabels);
 }
 
 function parseWorksheet(
   ws: ExcelJS.Worksheet | undefined,
-  categorySet: Set<string>,
+  categoryByName: ReadonlyMap<string, string>,
   selectedFields?: readonly ImportField[],
   domainCatalog?: readonly string[],
 ): ParseResult {
@@ -186,12 +211,10 @@ function parseWorksheet(
       return;
     }
 
-    const category = categorySet.has(raw.category ?? "")
-      ? raw.category as BusinessCategoryLiteral
-      : undefined;
+    const category = categoryByName.get((raw.category ?? "").toLowerCase()) as BusinessCategoryLiteral | undefined;
     const status = STATUS_SET.has(raw.status ?? "") ? (raw.status as TermStatusLiteral) : "draft";
 
-    const tags = splitList(raw.topic || (raw.category && !categorySet.has(raw.category) ? raw.category : ""));
+    const tags = splitList(raw.topic || (raw.category && !category ? raw.category : ""));
     rows.push({
       rowNumber,
       nameEn,

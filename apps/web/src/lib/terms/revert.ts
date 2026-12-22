@@ -1,8 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod/v3";
-import { termRevisions } from "@glossary/db";
+import { businessCategories, termRevisions, terms } from "@glossary/db";
 import { getDb } from "@/lib/db";
 import { EXPLICIT_SURFACE_KINDS, SURFACE_LANGS, TERM_STATUSES } from "./enums";
+import { resolveDomains } from "./domains";
+import { isAssignableUserId } from "./owners";
 import { pickExplicitSurfaces } from "./surfaces";
 import { updateTerm, type TermUpdate, type UpdateTermResult } from "./update";
 import { TERM_QUALITY_PROFILES } from "@/lib/workspace/term-quality-values";
@@ -119,6 +121,27 @@ function toPatch(snapshot: z.infer<typeof snapshotSchema>): TermUpdate {
   };
 }
 
+/**
+ * 스냅샷은 그 시점의 담당자·업무 분류·도메인을 값으로 들고 있어, 그 뒤에 지워진 것도 가리킨다.
+ * 담당자는 FK 위반(500)으로 되돌리기가 영영 실패하고, 분류는 FK가 없어 조용히 되살아난 뒤
+ * 다음 편집을 400으로 막는다. 지금 없는 것은 빼고 되돌린다. 분류 체계에는 없지만 용어에 지금도
+ * 붙어 있는 도메인은 편집 화면처럼 유지한다.
+ */
+async function dropDeletedReferences(termId: string, patch: TermUpdate): Promise<TermUpdate> {
+  const next = { ...patch };
+  if (next.ownerId && !(await isAssignableUserId(next.ownerId))) next.ownerId = null;
+  if (next.category?.length) {
+    const known = new Set((await getDb().select({ key: businessCategories.key }).from(businessCategories)
+      .where(inArray(businessCategories.key, next.category))).map((row) => row.key));
+    next.category = next.category.filter((key) => known.has(key));
+  }
+  if (next.domain?.length) {
+    const [current] = await getDb().select({ domain: terms.domain }).from(terms).where(eq(terms.id, termId));
+    next.domain = (await resolveDomains(next.domain, current?.domain)).labels;
+  }
+  return next;
+}
+
 export async function revertTerm(
   termId: string,
   revisionNumber: number,
@@ -141,7 +164,7 @@ export async function revertTerm(
 
   return updateTerm(
     termId,
-    toPatch(parsed.data),
+    await dropDeletedReferences(termId, toPatch(parsed.data)),
     authorId,
     expectedRevision,
     authorKeyId,

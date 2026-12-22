@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterEach, expect, test } from "vitest";
-import { createDb, terms, termRevisions } from "@glossary/db";
+import { businessCategories, createDb, terms, termRevisions, users } from "@glossary/db";
 import { createTerm } from "../src/lib/terms/create.js";
 import { revertTerm, type RevertResult } from "../src/lib/terms/revert.js";
 import { listRevisions, updateTerm, type UpdateTermSuccess } from "../src/lib/terms/update.js";
@@ -180,4 +180,19 @@ test("되돌린 리비전을 다시 되돌리면 되돌리기 직전 상태로 �
   const reverted = expectSaved(await revertTerm(term.id, 2, null));
 
   expect(reverted.term.nameKo).toBe("흑레벨");
+});
+
+test("그 뒤에 지워진 담당자와 업무 분류는 빼고 되돌린다", async () => {
+  const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [owner] = await db.insert(users).values({ email: `revert-${suffix}@example.com`, name: "떠난 담당자", role: "editor" }).returning();
+  const category = `revert_${suffix}`;
+  await db.insert(businessCategories).values({ key: category, label: `되돌리기 ${suffix}` });
+  const { term } = await createTerm({ nameKo: `되돌리기 ${suffix}`, domain: [], category: [category], surfaces: [], ownerId: owner!.id }, null);
+  created.push(term.id);
+  await updateTerm(term.id, { nameKo: `바뀐 이름 ${suffix}`, ownerId: null, category: [] }, null);
+  await db.delete(users).where(eq(users.id, owner!.id));
+  await db.delete(businessCategories).where(eq(businessCategories.key, category));
+
+  const reverted = expectSaved(await revertTerm(term.id, 1, null));
+  expect(reverted.term).toMatchObject({ nameKo: `되돌리기 ${suffix}`, ownerId: null, category: [] });
 });

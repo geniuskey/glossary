@@ -155,6 +155,8 @@ export function ClassificationMultiSelect({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // 한글 조합 중의 Enter·Backspace는 글자를 확정하거나 지우는 키다.
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setOpen(true);
@@ -163,9 +165,11 @@ export function ClassificationMultiSelect({
       event.preventDefault();
       setOpen(true);
       setActiveIndex((current) => Math.max(0, current - 1));
-    } else if (event.key === "Enter" && open && filtered[activeIndex]) {
+    } else if (event.key === "Enter") {
+      // 막지 않으면 이 입력칸을 품은 폼이 제출되어, 분류를 고르려다 용어가 저장된다.
       event.preventDefault();
-      choose(filtered[activeIndex].value);
+      const option = open ? filtered[activeIndex] ?? (normalizedQuery ? filtered[0] : undefined) : undefined;
+      if (option) choose(option.value);
     } else if (event.key === "Escape") {
       setOpen(false);
     } else if (event.key === "Backspace" && !query && selected.length > 0) {

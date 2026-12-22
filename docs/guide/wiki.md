@@ -24,8 +24,8 @@
 - `published`: 검토를 마친 공식 업무 맥락. 현재 리비전이 RAG 색인 대상이다.
 - `archived`: 더 이상 사용하지 않는 문서. 읽기 목록과 RAG에서 제외한다.
 
-편집자와 API 키는 `draft`만 만들거나 수정할 수 있다. `published`·`archived` 전환은
-관리자만 할 수 있으며, 승인자와 승인 시각이 함께 기록된다. 편집자는 초안으로 저장한
+편집자와 API 키는 `draft`만 만들거나 수정할 수 있다. 공개·보관된 문서를 고치거나 초안으로
+되돌리는 것을 포함해 상태 전환은 관리자만 할 수 있으며, 승인자와 승인 시각이 함께 기록된다. 편집자는 초안으로 저장한
 뒤 관리자에게 공개 검토를 요청한다.
 
 문서가 수정될 때마다 본문·메타데이터·연결 용어의 스냅샷과 revision 번호가 저장된다.
@@ -42,7 +42,8 @@ Confluence 등 원문을 관리하는 외부 URL도 문서에 남길 수 있다.
 직접 API를 사용할 때는 다음 엔드포인트를 사용한다.
 
 - `GET/POST /api/v1/wiki`
-- `GET/PATCH /api/v1/wiki/{slug}`
+- `GET/PATCH /api/v1/wiki/{slug}` — `PATCH`에 읽은 `revision`을 `expectedRevision`으로 보내면, 그 뒤에
+  다른 사람이 저장했을 때 덮어쓰지 않고 `409 revision_conflict`를 돌려준다
 - `POST /api/v1/rag/wiki/search`
 
 자세한 요청 형식과 오류 규약은 [RAG 검색 API](/api/rag)와 [API 개요](/api/)를 참고한다.

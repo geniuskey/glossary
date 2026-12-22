@@ -139,16 +139,57 @@ function limitForVectorSearch(options: RetrievalOptions): number {
   return options.vectorSearch ? 16 : 8;
 }
 
-function mergeWikiHits(hits: readonly WikiSearchHit[], limit: number): WikiSearchHit[] {
-  const bestByPage = new Map<string, WikiSearchHit>();
-  for (const hit of hits) {
-    const key = `${hit.wikiPageId}:${hit.revision}`;
-    const current = bestByPage.get(key);
-    if (!current || hit.score > current.score) bestByPage.set(key, hit);
+const WIKI_PASSAGES_PER_PAGE = 2;
+
+/**
+ * 문서마다 겹치지 않는 구절을 두 개까지 남긴다. 낱말 검색 점수(일치 비율)와 벡터 점수(코사인)는
+ * 눈금이 달라, 점수만 비교하면 낱말 검색이 벡터가 짚은 정확한 구절을 늘 밀어낸다. 그래서 벡터
+ * 구절을 먼저 담고, 문서끼리의 순서에만 점수를 쓴다.
+ */
+export function mergeWikiHits(vectorHits: readonly WikiSearchHit[], textHits: readonly WikiSearchHit[], limit: number): WikiSearchHit[] {
+  const pages = new Map<string, WikiSearchHit[]>();
+  const byScore = (hits: readonly WikiSearchHit[]) => [...hits].sort((left, right) => right.score - left.score);
+  const candidates = [...byScore(vectorHits), ...byScore(textHits)];
+  const best = new Map<string, number>();
+  const keyOf = (hit: WikiSearchHit) => `${hit.wikiPageId}:${hit.revision}`;
+  for (const hit of candidates) {
+    const key = keyOf(hit);
+    best.set(key, Math.max(best.get(key) ?? -Infinity, hit.score));
+    const kept = pages.get(key) ?? [];
+    pages.set(key, kept);
+    if (kept.length >= WIKI_PASSAGES_PER_PAGE) continue;
+    if (kept.some((item) => hit.startOffset < item.endOffset && item.startOffset < hit.endOffset)) continue;
+    kept.push(hit);
   }
-  return [...bestByPage.values()]
-    .sort((left, right) => right.score - left.score || right.updatedAt.localeCompare(left.updatedAt))
-    .slice(0, Math.max(1, Math.min(24, limit)));
+  return [...pages.entries()]
+    .sort(([leftKey, left], [rightKey, right]) => best.get(rightKey)! - best.get(leftKey)! || right[0]!.updatedAt.localeCompare(left[0]!.updatedAt))
+    .slice(0, Math.max(1, Math.min(24, limit)))
+    .flatMap(([, hits]) => hits);
+}
+
+/** 문서 앞부분이 아니라 질문의 낱말이 나오는 구절을 고른다. 긴 문서는 답이 대개 1,800자 뒤에 있다. */
+function wikiTextHits(row: Omit<WikiSearchHit, "startOffset" | "endOffset" | "rerankScore">, keywords: string[]): WikiSearchHit[] {
+  const passages = relevantPassages(row.content, keywords, WIKI_PASSAGES_PER_PAGE);
+  return (passages.length ? passages : [{ text: row.content, start: 0 }]).map((passage) => ({
+    ...row,
+    id: `${row.id}:${passage.start}`,
+    content: passage.text,
+    startOffset: passage.start,
+    endOffset: passage.start + passage.text.length,
+    rerankScore: null,
+  }));
+}
+
+/**
+ * 근거는 앞에서부터 글자 수 예산만큼만 답변에 쓰인다. 용어 근거를 모두 앞에 두면 용어가 많이
+ * 걸린 질문에서 회의록·위키가 하나도 전달되지 않으므로 2:1:1로 섞는다.
+ */
+export function interleaveEvidence(termEvidence: readonly ChatEvidence[], meetings: readonly ChatEvidence[], wiki: readonly ChatEvidence[]): ChatEvidence[] {
+  const mixed: ChatEvidence[] = [];
+  for (let index = 0; index * 2 < termEvidence.length || index < meetings.length || index < wiki.length; index += 1) {
+    mixed.push(...termEvidence.slice(index * 2, index * 2 + 2), ...meetings.slice(index, index + 1), ...wiki.slice(index, index + 1));
+  }
+  return mixed;
 }
 
 async function retrieveSnapshot(
@@ -279,7 +320,7 @@ async function retrieveSnapshot(
     meetingDocumentId: hit.meetingDocumentId,
     meetingDate: hit.meetingDate,
   }));
-  const lexicalWikiHits: WikiSearchHit[] = wikiCandidates.map((row) => ({
+  const lexicalWikiHits: WikiSearchHit[] = wikiCandidates.flatMap((row) => wikiTextHits({
     id: `lexical:${row.id}:${row.revision}`,
     wikiPageId: row.id,
     slug: row.slug,
@@ -288,13 +329,10 @@ async function retrieveSnapshot(
     domain: row.domain,
     revision: row.revision,
     content: row.content,
-    startOffset: 0,
-    endOffset: row.content.length,
     score: Math.min(1, Number(row.score) / Math.max(1, wikiKeywords.length)),
-    rerankScore: null,
     updatedAt: row.updatedAt.toISOString(),
-  }));
-  const linkedWikiHits: WikiSearchHit[] = linkedWikiRows.map((row) => ({
+  }, wikiKeywords));
+  const linkedWikiHits: WikiSearchHit[] = linkedWikiRows.flatMap((row) => wikiTextHits({
     id: `ontology:${row.pageId}:${row.termId}:${row.revision}`,
     wikiPageId: row.pageId,
     slug: row.slug,
@@ -303,12 +341,9 @@ async function retrieveSnapshot(
     domain: row.domain,
     revision: row.revision,
     content: row.content,
-    startOffset: 0,
-    endOffset: row.content.length,
     score: 0.62,
-    rerankScore: null,
     updatedAt: row.updatedAt.toISOString(),
-  }));
+  }, wikiKeywords));
   const linkedWikiPaths: ChatOntologyPath[] = linkedWikiRows.map((row) => ({
     id: `wiki-link:${row.pageId}:${row.termId}`,
     source: { kind: "wiki_page" as const, id: row.pageId, title: row.title },
@@ -318,7 +353,7 @@ async function retrieveSnapshot(
     confidence: 80,
     evidence: "위키 문서의 관련 용어 연결",
   }));
-  const combinedWikiHits = mergeWikiHits([...wikiHits, ...lexicalWikiHits, ...linkedWikiHits], limit);
+  const combinedWikiHits = mergeWikiHits(wikiHits, [...lexicalWikiHits, ...linkedWikiHits], limit);
   const wikiPageIds = [...new Set(combinedWikiHits.map((hit) => hit.wikiPageId))];
   const wikiImageRows = wikiPageIds.length
     ? await db.select({ id: wikiPages.id, content: wikiPages.content }).from(wikiPages).where(inArray(wikiPages.id, wikiPageIds))
@@ -361,7 +396,7 @@ async function retrieveSnapshot(
   if (seedIds.length === 0) return {
     context: JSON.stringify({ terms: [], relationships: [], ontology: linkedWikiPaths, meetings: meetingEntries, wiki: wikiEntries }),
     sources: [],
-    evidence: [...meetingEvidence, ...wikiEvidence],
+    evidence: interleaveEvidence([], meetingEvidence, wikiEvidence),
     ontology: linkedWikiPaths,
   };
 
@@ -483,7 +518,7 @@ async function retrieveSnapshot(
 
   return {
     context: JSON.stringify({ terms: entries, relationships, ontology: ontologyPaths, meetings: meetingEntries, wiki: wikiEntries }),
-    evidence: [...evidence, ...meetingEvidence, ...wikiEvidence],
+    evidence: interleaveEvidence(evidence, meetingEvidence, wikiEvidence),
     ontology: ontologyPaths,
     sources: termRows.map((term) => ({
       termId: term.id,

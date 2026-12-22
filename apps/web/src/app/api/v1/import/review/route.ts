@@ -36,7 +36,7 @@ export const POST = withApiErrors(async (request: Request) => {
   let config;
   try { config = reviewRequestSchema.parse(JSON.parse(review)); }
   catch { return apiError("validation_failed", "검토 데이터 형식이 올바르지 않습니다.", 400); }
-  const categories = (await listBusinessCategories()).map((c) => c.key);
+  const categories = await listBusinessCategories();
   const domainLabels = (await listDomains()).map((d) => d.label);
   const columns = reviewColumns(config.columns);
   let parsed;

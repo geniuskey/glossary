@@ -41,22 +41,9 @@ RUN pnpm turbo run build --filter=@glossary/web
 # The worker only needs the RAG/retention dependency graph. Bundle it here so
 # its runtime image does not carry the whole pnpm store, Next build output, or
 # tsx/typescript/devDependencies from the builder image.
-RUN pnpm exec esbuild apps/web/scripts/rag-worker.ts \
-      --bundle \
-      --platform=node \
-      --format=esm \
-      --target=node22 \
-      --minify \
-      --outfile=/app/worker-dist/rag-worker.mjs
-# 서버 간 동기화 CLI도 같은 방식으로 묶는다. 운영 이미지에는 tsx가 없어서 이렇게
+# 서버 간 동기화 CLI(sync.mjs)도 같은 방식으로 묶는다. 운영 이미지에는 tsx가 없어서 이렇게
 # 해야 `docker compose run --rm rag-worker node sync.mjs export`로 번들을 만들 수 있다.
-RUN pnpm exec esbuild apps/web/scripts/sync.ts \
-      --bundle \
-      --platform=node \
-      --format=esm \
-      --target=node22 \
-      --minify \
-      --outfile=/app/worker-dist/sync.mjs
+RUN node apps/web/scripts/bundle-worker.mjs /app/worker-dist
 
 # ---- 운영 런타임 ----
 FROM base AS runner

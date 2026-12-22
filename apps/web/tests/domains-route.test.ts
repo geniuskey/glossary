@@ -1,6 +1,6 @@
 import { afterAll, expect, test, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { createDb, domains, terms, users } from "@glossary/db";
+import { createDb, domains, meetingDocuments, terms, users, wikiPageRevisions, wikiPages } from "@glossary/db";
 import { hashPassword } from "../src/lib/auth/password.js";
 import { createSession, SESSION_COOKIE } from "../src/lib/auth/session.js";
 import { DOMAIN_COLOR_PALETTE } from "../src/lib/terms/domain-colors.js";
@@ -135,4 +135,33 @@ test("NFD나 끝 공백이 섞인 이름은 NFC로 정리해 저장하고, 모�
   extraDomainKeys.push(body.domain.key);
   expect(body.domain.label).toBe(label);
   expect((await POST(jsonRequest("POST", { label: label.normalize("NFD") }))).status).toBe(409);
+});
+
+test("도메인 이름을 바꾸거나 지우면 위키와 회의록도 함께 옮긴다", async () => {
+  await loginAs("admin");
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const from = `이동 전 ${suffix}`, to = `이동 후 ${suffix}`;
+  const key = (await (await POST(jsonRequest("POST", { label: from }))).json()).domain.key as string;
+  extraDomainKeys.push(key);
+  const content = { title: from, content: from, contentHash: suffix, domain: [from, "QA"] };
+  const [page] = await db.insert(wikiPages).values({ ...content, slug: `domain-move-${suffix}` }).returning();
+  const [meeting] = await db.insert(meetingDocuments).values(content).returning();
+  const params = { params: Promise.resolve({ key }) };
+  try {
+    expect((await PATCH(jsonRequest("PATCH", { label: to }), params)).status).toBe(200);
+    const [renamed] = await db.select().from(wikiPages).where(eq(wikiPages.id, page!.id));
+    expect(renamed).toMatchObject({ domain: [to, "QA"], revision: 2 });
+    expect(await db.select().from(wikiPageRevisions).where(eq(wikiPageRevisions.wikiPageId, page!.id))).toHaveLength(1);
+    expect((await db.select().from(meetingDocuments).where(eq(meetingDocuments.id, meeting!.id)))[0]).toMatchObject({ domain: [to, "QA"], revision: 2 });
+
+    // 용어가 하나도 쓰지 않아도 문서가 쓰면 사용 중이다.
+    await loginAs("editor");
+    expect((await DELETE(jsonRequest("DELETE"), params)).ok).toBe(false);
+    await loginAs("admin");
+    expect((await DELETE(jsonRequest("DELETE"), params)).ok).toBe(true);
+    expect((await db.select().from(wikiPages).where(eq(wikiPages.id, page!.id)))[0]!.domain).toEqual(["QA"]);
+  } finally {
+    await db.delete(wikiPages).where(eq(wikiPages.id, page!.id));
+    await db.delete(meetingDocuments).where(eq(meetingDocuments.id, meeting!.id));
+  }
 });

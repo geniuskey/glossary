@@ -234,6 +234,33 @@ function mergeSecret(
   return { apiKey, headers, droppedStoredKey };
 }
 
+/** 같은 벡터를 만드는 설정인가. 검색 쪽 설정(topK, 리랭커 등)은 색인과 무관하다. */
+export function sameIndexConfig(left: RagConfigRow, right: RagConfigRow): boolean {
+  return left.enabled === right.enabled
+    && left.embeddingProvider === right.embeddingProvider
+    && left.embeddingBaseUrl === right.embeddingBaseUrl
+    && left.embeddingModel === right.embeddingModel
+    && left.embeddingApiKeyEncrypted === right.embeddingApiKeyEncrypted
+    && left.embeddingCustomHeadersEncrypted === right.embeddingCustomHeadersEncrypted
+    && left.chunkSize === right.chunkSize
+    && left.chunkOverlap === right.chunkOverlap;
+}
+
+// 암호화는 매번 다른 IV를 쓴다. 바뀌지 않은 비밀값까지 다시 암호화하면 sameIndexConfig가 항상
+// 달라졌다고 판단해, topK만 고쳐도 전체를 다시 임베딩하고 그동안 검색 결과가 비게 된다.
+function encryptSecrets(
+  next: { apiKey: string; headers: StoredRagHeader[] },
+  current: { apiKey: string; headers: StoredRagHeader[] },
+  stored: { apiKey: string; headers: string },
+): { apiKey: string; headers: string } {
+  return {
+    apiKey: next.apiKey === current.apiKey ? stored.apiKey : encryptAiSecret(next.apiKey),
+    headers: JSON.stringify(next.headers) === JSON.stringify(current.headers)
+      ? stored.headers
+      : next.headers.length ? encryptAiSecret(JSON.stringify(next.headers)) : "",
+  };
+}
+
 export async function saveRagConfig(
   input: RagConfigPatch,
   updatedBy: string,
@@ -268,6 +295,8 @@ export async function saveRagConfig(
   }
   if (problems.length > 0) return { ok: false, problems: [...new Set(problems)] };
 
+  const embeddingSecrets = encryptSecrets(embedding, currentSecrets(current, "embedding"), { apiKey: current.embeddingApiKeyEncrypted, headers: current.embeddingCustomHeadersEncrypted });
+  const rerankerSecrets = encryptSecrets(reranker, currentSecrets(current, "reranker"), { apiKey: current.rerankerApiKeyEncrypted, headers: current.rerankerCustomHeadersEncrypted });
   const values = {
     id: RAG_CONFIG_ID,
     enabled: input.enabled,
@@ -275,14 +304,14 @@ export async function saveRagConfig(
     embeddingProvider: input.embeddingProvider,
     embeddingBaseUrl: input.embeddingBaseUrl.trim().replace(/\/+$/, ""),
     embeddingModel: input.embeddingModel.trim(),
-    embeddingApiKeyEncrypted: encryptAiSecret(embedding.apiKey),
-    embeddingCustomHeadersEncrypted: embedding.headers.length ? encryptAiSecret(JSON.stringify(embedding.headers)) : "",
+    embeddingApiKeyEncrypted: embeddingSecrets.apiKey,
+    embeddingCustomHeadersEncrypted: embeddingSecrets.headers,
     rerankerEnabled: input.rerankerEnabled,
     rerankerProvider: input.rerankerProvider,
     rerankerBaseUrl: input.rerankerBaseUrl.trim().replace(/\/+$/, ""),
     rerankerModel: input.rerankerModel.trim(),
-    rerankerApiKeyEncrypted: encryptAiSecret(reranker.apiKey),
-    rerankerCustomHeadersEncrypted: reranker.headers.length ? encryptAiSecret(JSON.stringify(reranker.headers)) : "",
+    rerankerApiKeyEncrypted: rerankerSecrets.apiKey,
+    rerankerCustomHeadersEncrypted: rerankerSecrets.headers,
     chunkSize: input.chunkSize,
     chunkOverlap: input.chunkOverlap,
     topK: input.topK,

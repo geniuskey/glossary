@@ -229,6 +229,7 @@ export function LivePreviewTable({ source, onChange }: { source: string; onChang
   }
 
   function handleCellKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, rowIndex: number, columnIndex: number) {
+    if (event.nativeEvent.isComposing) return;
     if (openContextMenuFromKeyboard(event, { rowIndex: rowIndex < 0 ? undefined : rowIndex, columnIndex })) return;
     if (event.key !== "Tab" && event.key !== "Enter") return;
     const columnCount = draftRef.current.headers.length;

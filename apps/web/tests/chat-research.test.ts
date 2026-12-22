@@ -120,3 +120,20 @@ test("챗 스트림은 세션을 먼저 알리고, 중단이 서버 단계까지
   expect(panel).toContain('event.type === "step"');
   expect(panel).toContain('event.type === "session"');
 });
+
+test("근거 검토 호출이 실패해도 이미 찾은 근거로 답한다", async () => {
+  retrieve.mockReset().mockResolvedValue(hit("ae", "AE"));
+  complete.mockReset().mockRejectedValue(new Error("timeout"));
+  const tracer = createChatTracer();
+  const result = await researchGlossary(config, "AE?", [], "AE", {}, tracer);
+  expect(result.grounding.evidence?.map((item) => item.slug)).toEqual(["ae"]);
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(tracer.steps.at(-1)).toMatchObject({ kind: "plan", status: "failed" });
+});
+
+test("검토 호출 중에 중단하면 근거가 있어도 멈춘다", async () => {
+  const abort = new AbortController();
+  retrieve.mockReset().mockResolvedValue(hit("ae", "AE"));
+  complete.mockReset().mockImplementation(async () => { abort.abort(); throw new Error("aborted"); });
+  await expect(researchGlossary(config, "AE?", [], "AE", {}, createChatTracer({ signal: abort.signal }))).rejects.toBeInstanceOf(ChatAbortedError);
+});

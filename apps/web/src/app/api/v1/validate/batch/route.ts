@@ -3,7 +3,7 @@ import { apiError, methodStubs, withApiErrors } from "@/lib/api-error";
 import { isResponse, requireAuth } from "@/lib/auth/require";
 import { loadLexiconSnapshot } from "@/lib/validation/lexicon";
 import { validateDocument } from "@glossary/engine";
-import { filterResult, wireFinding } from "@/lib/validation/response";
+import { filterResult, wireFindings } from "@/lib/validation/response";
 import { loadDismissedCandidateTexts } from "@/lib/validation/candidates";
 import { recordRefinedCandidates, refineTelemetry, type DocumentCandidates } from "@/lib/validation/refine";
 import { scheduleAfterResponse } from "@/lib/after-response";
@@ -56,7 +56,7 @@ export const POST = withApiErrors(async (request: Request) => {
     return {
       path: document.path ?? null,
       stats: result.stats,
-      findings: result.findings.map((finding) => wireFinding(document.content, finding)),
+      findings: wireFindings(document.content, result.findings),
     };
   });
 

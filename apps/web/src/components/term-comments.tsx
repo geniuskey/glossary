@@ -309,6 +309,15 @@ export function TermComments({
     const body = await jsonRequest(base);
     setComments(body.comments);
   }
+  /** 저장은 끝난 뒤다. 여기서 던지면 입력칸이 "저장하지 못했습니다"로 남아 같은 댓글을 또 올리게 된다. */
+  async function refreshAfterWrite() {
+    setError("");
+    try {
+      await refresh();
+    } catch {
+      setError("저장했지만 댓글 목록을 새로 읽지 못했습니다. 화면을 새로고침해 주세요.");
+    }
+  }
   const send = (url: string, method: string, payload?: unknown) => jsonRequest(url, {
     method,
     headers: { "Content-Type": "application/json" },
@@ -318,11 +327,11 @@ export function TermComments({
   // 응답 하나를 로컬 목록에 끼워 넣는 코드가 서버의 정렬·삭제 규칙과 갈라질 일이 없다.
   const ctx = {
     viewer, users: mentionable, userMap, replyTo, editing, setReplyTo, setEditing,
-    reply: async (parentId: string, body: string) => { await send(base, "POST", { body, parentId }); await refresh(); },
-    edit: async (id: string, body: string) => { await send(`${base}/${id}`, "PATCH", { body }); await refresh(); },
+    reply: async (parentId: string, body: string) => { await send(base, "POST", { body, parentId }); await refreshAfterWrite(); },
+    edit: async (id: string, body: string) => { await send(`${base}/${id}`, "PATCH", { body }); await refreshAfterWrite(); },
     remove: async (id: string) => {
       setError("");
-      try { await send(`${base}/${id}`, "DELETE"); await refresh(); } catch (err) { setError(err instanceof Error ? err.message : "삭제하지 못했습니다."); }
+      try { await send(`${base}/${id}`, "DELETE"); await refreshAfterWrite(); } catch (err) { setError(err instanceof Error ? err.message : "삭제하지 못했습니다."); }
     },
   };
   const count = countVisibleComments(tree);
@@ -351,7 +360,7 @@ export function TermComments({
         users={mentionable}
         submitLabel="댓글 등록"
         placeholder="이 용어에 대한 의견이나 질문을 남겨 주세요"
-        onSubmit={async (body) => { await send(base, "POST", { body }); await refresh(); }}
+        onSubmit={async (body) => { await send(base, "POST", { body }); await refreshAfterWrite(); }}
       />
       {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
       {tree.length > 0 ? (

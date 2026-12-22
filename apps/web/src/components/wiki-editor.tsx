@@ -10,6 +10,7 @@ import { MAX_WIKI_TAG_LENGTH, MAX_WIKI_TAGS } from "@/lib/wiki/tags";
 
 interface WikiEditorPage {
   id?: string;
+  revision?: number;
   slug?: string;
   title: string;
   summary: string | null;
@@ -182,6 +183,8 @@ export function WikiEditor({ initialPage, domains: domainOptions, tagOptions, ca
         tags: pendingTags,
         termSlugs: selectedTerms.map((term) => term.slug),
         status,
+        // 편집을 연 뒤 다른 사람이 저장했다면 덮지 않고 409로 알린다.
+        ...(editing && initialPage?.revision ? { expectedRevision: initialPage.revision } : {}),
       };
       const response = await fetch(editing ? `/api/v1/wiki/${encodeURIComponent(initialPage!.slug!)}` : "/api/v1/wiki", {
         method: editing ? "PATCH" : "POST",
@@ -197,13 +200,13 @@ export function WikiEditor({ initialPage, domains: domainOptions, tagOptions, ca
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "위키 문서를 저장하지 못했습니다.");
-    } finally {
+      // 성공하면 화면이 넘어갈 때까지 잠가 둔다. 그 사이 다시 누르면 같은 문서가 하나 더 생긴다.
       setSaving(false);
     }
   }
 
   function cancel() {
-    if (dirty && !window.confirm("저장하지 않은 변경사항이 있습니다. 이 페이지를 나갈까요?")) return;
+    // 저장하지 않은 내용의 확인은 useUnsavedChanges가 뒤로 가기에서 한다. 여기서도 물으면 두 번 묻는다.
     router.back();
   }
 

@@ -68,8 +68,9 @@ curl -s \
 | `ambiguous` | warning | 여러 용어가 같은 표기를 사용 |
 | `unregistered` | info | 사전에 없는 약어·제품 코드·영문 후보 |
 
-`format`이 `markdown`이면 fenced code block, inline code, URL, 이미지 경로,
-front matter는 검사하지 않는다. `span.start`와 `span.end`는 JavaScript 문자열의
+`format`이 `markdown`이면 fenced code block, inline code, URL, 링크·이미지 경로,
+front matter는 검사하지 않는다. 공백·줄바꿈·하이픈이 달라도 같은 표기로 보지만, 빈 줄·제목·목록
+항목·문장이 바뀌는 자리에서는 앞뒤 글자를 이어 붙이지 않는다. `span.start`와 `span.end`는 JavaScript 문자열의
 UTF-16 offset이며 `line`, `col`은 1부터 시작한다.
 
 ## 일괄 검증 {#validate-batch}

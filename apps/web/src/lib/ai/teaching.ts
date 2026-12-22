@@ -126,7 +126,7 @@ export async function extractPastedGlossary(
   const raw = await completeAi(config, [
     { role: "system", content: system },
     { role: "user", content: pastedText },
-  ], 5_000, { context: { ...context, operation: "chat.paste-extraction" } });
+  ], 5_000, { timeoutMs: 180_000, context: { ...context, operation: "chat.paste-extraction" } });
   const parsed = batchExtractionSchema.safeParse(extractJson(raw));
   if (!parsed.success) {
     return { answer: "붙여넣은 내용에서 용어 행을 구분하지 못했습니다. 표 머리글과 용어 열이 보이도록 다시 붙여넣어 주세요.", batch: null };

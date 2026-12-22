@@ -2181,7 +2181,7 @@ export const openApiSpec = {
             content: { type: "string", minLength: 1, maxLength: 200000 },
             domain: { type: "array", maxItems: 20, items: { type: "string", maxLength: 200 } },
             tags: { type: "array", maxItems: 20, items: { type: "string", maxLength: 200 } },
-            termSlugs: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 } },
+            termSlugs: { type: "array", maxItems: 20, items: { type: "string", maxLength: 160 } },
             status: { type: "string", enum: ["draft", "published", "archived"] },
           },
         } } } },
@@ -2197,6 +2197,7 @@ export const openApiSpec = {
       },
       patch: {
         summary: "위키 문서 수정 및 RAG 색인 예약",
+        description: "편집자와 API 키는 초안만 수정할 수 있습니다. 공개·보관된 문서의 수정과 상태 변경은 관리자 세션만 가능하며, 아니면 403입니다.",
         security: [{ sessionCookie: [] }, { apiKey: [] }],
         requestBody: { required: true, content: { "application/json": { schema: {
           type: "object", additionalProperties: false,
@@ -2205,7 +2206,8 @@ export const openApiSpec = {
             summary: { type: ["string", "null"], maxLength: 600 }, sourceUrl: { type: ["string", "null"], format: "uri", maxLength: 2000 }, content: { type: "string", minLength: 1, maxLength: 200000 },
             domain: { type: "array", maxItems: 20, items: { type: "string", maxLength: 200 } },
             tags: { type: "array", maxItems: 20, items: { type: "string", maxLength: 200 } },
-            termSlugs: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 } }, status: { type: "string", enum: ["draft", "published", "archived"] },
+            termSlugs: { type: "array", maxItems: 20, items: { type: "string", maxLength: 160 } }, status: { type: "string", enum: ["draft", "published", "archived"] },
+            expectedRevision: { type: "integer", minimum: 1, description: "편집을 시작한 리비전. 그 뒤 다른 저장이 있었으면 409 revision_conflict" },
           },
         } } } },
         responses: { "200": json("수정된 위키 문서", { type: "object" }), "400": errorResponse("validation_failed"), "401": errorResponse("unauthorized"), "403": errorResponse("forbidden"), "404": errorResponse("not_found"), "409": errorResponse("revision_conflict 또는 slug_conflict") },

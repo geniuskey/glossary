@@ -13,7 +13,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U glossary -d glossary"]
+      # 첫 기동의 초기화용 임시 서버는 유닉스 소켓만 연다. TCP로 물어야 그 서버를 "준비됨"으로 보지 않는다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U glossary -d glossary"]
       interval: 5s
       retries: 10
 

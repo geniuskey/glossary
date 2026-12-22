@@ -33,7 +33,7 @@ export function splitMeetingEvidence(text: string): MeetingInputEvidence[] {
 
   const pushText = (value: string, start: number) => {
     let cursor = 0;
-    while (cursor < value.length && chunks.length < MAX_EVIDENCE_ITEMS) {
+    while (cursor < value.length) {
       let end = Math.min(cursor + MAX_EVIDENCE_CHARS, value.length);
       if (end < value.length) {
         const boundary = Math.max(value.lastIndexOf("\n", end), value.lastIndexOf(" ", end));
@@ -76,7 +76,16 @@ export function splitMeetingEvidence(text: string): MeetingInputEvidence[] {
   }
   flush();
 
-  return chunks.map((chunk, index) => ({ id: `meeting:${index + 1}`, excerpt: chunk.text, start: chunk.start }));
+  // 한 줄짜리 발언이 빈 줄로 나뉜 긴 회의록은 문단이 상한을 넘는다. 앞에서부터 자르면 회의
+  // 뒷부분의 결정·액션이 통째로 빠지고 화면에는 아무 표시도 없으므로, 이웃 문단을 합쳐 줄인다.
+  const items = chunks.length <= MAX_EVIDENCE_ITEMS ? chunks : chunks.reduce<typeof chunks>((merged, chunk) => {
+    const last = merged.at(-1);
+    if (last && chunk.start + chunk.text.length - last.start <= MAX_EVIDENCE_CHARS) {
+      last.text = text.slice(last.start, chunk.start + chunk.text.length);
+    } else merged.push({ ...chunk });
+    return merged;
+  }, []);
+  return items.map((chunk, index) => ({ id: `meeting:${index + 1}`, excerpt: chunk.text, start: chunk.start }));
 }
 
 /** A meeting request can be routed safely even when a model returns the generic ask intent. */
@@ -338,7 +347,7 @@ export async function analyzeMeeting(
     { role: "system", content: prompt },
     ...history.slice(-6),
     { role: "user", content: "위 회의록 근거를 기준으로 요청된 분석을 JSON으로 반환하세요." },
-  ], 10_000, { jsonOutput: true, context: { ...telemetry, operation: "chat.meeting-analysis" } });
+  ], 10_000, { jsonOutput: true, timeoutMs: 180_000, context: { ...telemetry, operation: "chat.meeting-analysis" } });
   let result = validateMeetingAnalysis(parseAiJson(raw), meetingEvidence, grounding);
   if (!result) {
     const allowedIds = [
@@ -354,7 +363,7 @@ export async function analyzeMeeting(
         analysisPrompt(meetingEvidence, grounding, domain),
       ].join("\n") },
       { role: "user", content: `RAW_MODEL_RESPONSE=${JSON.stringify(raw.slice(0, 20_000))}` },
-    ], 10_000, { jsonOutput: true, context: { ...telemetry, operation: "chat.meeting-analysis.repair" } });
+    ], 10_000, { jsonOutput: true, timeoutMs: 180_000, context: { ...telemetry, operation: "chat.meeting-analysis.repair" } });
     result = validateMeetingAnalysis(parseAiJson(repaired), meetingEvidence, grounding);
   }
   if (!result) {

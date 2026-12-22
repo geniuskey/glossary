@@ -1,8 +1,11 @@
 import "server-only";
 
-import { and, arrayContains, asc, desc, eq, ilike, ne, or, sql, type InferSelectModel } from "drizzle-orm";
+import { and, arrayContains, asc, desc, eq, getTableColumns, ilike, inArray, ne, or, sql, type InferSelectModel } from "drizzle-orm";
 import { terms, wikiPageRevisions, wikiPages, wikiPageTerms, wikiPageStatusEnum } from "@glossary/db";
 import { getDb } from "@/lib/db";
+import { escapeLike } from "@/lib/sql-like";
+import { canSaveWikiPage } from "./permissions";
+import { wikiPageSnapshot } from "./snapshot";
 import { isUniqueViolation } from "@/lib/postgres-error";
 import { queueWikiIndex, scheduleWikiRagIndexing } from "@/lib/rag/wiki-indexer";
 import { slugify } from "@/lib/terms/slug";
@@ -81,7 +84,7 @@ function normalizedSourceUrl(value: string | null | undefined): string | null {
   return result ? result : null;
 }
 
-function isHttpUrl(value: string): boolean {
+export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:";
@@ -160,8 +163,11 @@ async function uniqueSlug(title: string): Promise<string> {
   throw new Error("위키 주소를 만들지 못했습니다.");
 }
 
-async function termsForPage(pageId: string): Promise<WikiTermLink[]> {
+async function termsForPages(pageIds: string[]): Promise<Map<string, WikiTermLink[]>> {
+  const byPage = new Map<string, WikiTermLink[]>(pageIds.map((id) => [id, []]));
+  if (pageIds.length === 0) return byPage;
   const rows = await getDb().select({
+    pageId: wikiPageTerms.wikiPageId,
     id: terms.id,
     slug: terms.slug,
     nameEn: terms.nameEn,
@@ -169,12 +175,28 @@ async function termsForPage(pageId: string): Promise<WikiTermLink[]> {
     domain: terms.domain,
   }).from(wikiPageTerms)
     .innerJoin(terms, eq(terms.id, wikiPageTerms.termId))
-    .where(eq(wikiPageTerms.wikiPageId, pageId))
-    .orderBy(asc(terms.slug));
+    .where(inArray(wikiPageTerms.wikiPageId, pageIds));
+  for (const row of rows) byPage.get(row.pageId)!.push({ id: row.id, slug: row.slug, title: titleOf(row), domain: row.domain });
   const collator = new Intl.Collator("ko-KR", { numeric: true });
-  return rows.map((row) => ({ id: row.id, slug: row.slug, title: titleOf(row), domain: row.domain }))
-    .sort((a, b) => collator.compare(a.title, b.title) || a.slug.localeCompare(b.slug));
+  for (const links of byPage.values()) links.sort((a, b) => collator.compare(a.title, b.title) || a.slug.localeCompare(b.slug));
+  return byPage;
 }
+
+async function termsForPage(pageId: string): Promise<WikiTermLink[]> {
+  return (await termsForPages([pageId])).get(pageId)!;
+}
+
+/** 병합된 용어에 걸린 연결은 대표 용어의 것으로도 본다. 병합된 쪽 화면은 리다이렉트되어, 그대로 두면 그 문서로 가는 길이 사라진다. */
+function linkedToTerm(termId: string) {
+  return sql`exists (
+    select 1 from wiki_page_terms wpt join terms linked on linked.id = wpt.term_id
+    where wpt.wiki_page_id = ${wikiPages.id} and (linked.id = ${termId} or linked.replaced_by_id = ${termId})
+  )`;
+}
+
+// 목록은 본문을 쓰지 않는다. 문서 하나가 20만 자까지라 한 쪽에 수십 MB를 읽을 수 있다.
+const { content: _content, ...wikiListColumns } = getTableColumns(wikiPages);
+export type WikiPageSummary = Omit<WikiPageWithTerms, "content">;
 
 export async function getWikiPageBySlug(slug: string): Promise<WikiPageWithTerms | null> {
   const [page] = await getDb().select().from(wikiPages).where(eq(wikiPages.slug, slug)).limit(1);
@@ -188,33 +210,34 @@ export async function getWikiPageById(id: string): Promise<WikiPageWithTerms | n
   return { ...page, terms: await termsForPage(page.id) };
 }
 
-export async function listWikiPages(options: ListWikiPagesOptions): Promise<{ items: WikiPageWithTerms[]; total: number }> {
+export async function listWikiPages(options: ListWikiPagesOptions): Promise<{ items: WikiPageSummary[]; total: number }> {
   const filters = [
     options.status ? eq(wikiPages.status, options.status) : sql`${wikiPages.status} <> 'archived'`,
     options.domain ? sql`${options.domain} = any(${wikiPages.domain})` : undefined,
-    options.termId ? sql`exists (select 1 from wiki_page_terms wpt where wpt.wiki_page_id = ${wikiPages.id} and wpt.term_id = ${options.termId})` : undefined,
+    options.termId ? linkedToTerm(options.termId) : undefined,
     options.query ? or(
-      ilike(wikiPages.slug, `%${options.query}%`),
-      ilike(wikiPages.title, `%${options.query}%`),
-      ilike(wikiPages.summary, `%${options.query}%`),
-      ilike(wikiPages.content, `%${options.query}%`),
+      ilike(wikiPages.slug, `%${escapeLike(options.query)}%`),
+      ilike(wikiPages.title, `%${escapeLike(options.query)}%`),
+      ilike(wikiPages.summary, `%${escapeLike(options.query)}%`),
+      ilike(wikiPages.content, `%${escapeLike(options.query)}%`),
     ) : undefined,
   ];
   if (options.query) {
     const queryFilter = filters.at(-1);
-    filters[filters.length - 1] = or(queryFilter, ilike(sql.raw("array_to_string(\"wiki_pages\".\"tags\", ' ')"), "%" + options.query + "%"));
+    filters[filters.length - 1] = or(queryFilter, ilike(sql.raw("array_to_string(\"wiki_pages\".\"tags\", ' ')"), "%" + escapeLike(options.query) + "%"));
   }
   if (options.tag) filters.push(arrayContains(wikiPages.tags, [options.tag]));
   const where = and(...filters);
   const db = getDb();
   const [totalRows, pages] = await Promise.all([
     db.select({ count: sql<number>`count(*)::int` }).from(wikiPages).where(where),
-    db.select().from(wikiPages).where(where)
+    db.select(wikiListColumns).from(wikiPages).where(where)
       .orderBy(desc(wikiPages.updatedAt), asc(wikiPages.slug))
       .limit(options.pageSize)
       .offset((options.page - 1) * options.pageSize),
   ]);
-  const items = await Promise.all(pages.map(async (page) => ({ ...page, terms: await termsForPage(page.id) })));
+  const links = await termsForPages(pages.map((page) => page.id));
+  const items = pages.map((page) => ({ ...page, terms: links.get(page.id)! }));
   return { items, total: totalRows[0]?.count ?? 0 };
 }
 
@@ -235,36 +258,23 @@ export async function listWikiTagOptions(): Promise<Array<{ value: string; count
     .limit(200);
 }
 
-export async function listWikiPagesForTerm(termId: string, limit = 8): Promise<WikiPageWithTerms[]> {
-  const rows = await getDb().select({ page: wikiPages }).from(wikiPages)
-    .innerJoin(wikiPageTerms, eq(wikiPageTerms.wikiPageId, wikiPages.id))
-    .where(and(eq(wikiPageTerms.termId, termId), sql`${wikiPages.status} <> 'archived'`))
+export async function listWikiPagesForTerm(termId: string, limit = 8): Promise<WikiPageSummary[]> {
+  const pages = await getDb().select(wikiListColumns).from(wikiPages)
+    .where(and(linkedToTerm(termId), sql`${wikiPages.status} <> 'archived'`))
     .orderBy(desc(wikiPages.updatedAt), asc(wikiPages.slug))
     .limit(Math.max(1, Math.min(20, limit)));
-  return Promise.all(rows.map(async ({ page }) => ({ ...page, terms: await termsForPage(page.id) })));
-}
-
-function snapshotOf(page: WikiPage, termIds: string[]) {
-  return {
-    page: {
-      id: page.id,
-      slug: page.slug,
-      title: page.title,
-      summary: page.summary,
-      sourceUrl: page.sourceUrl,
-      content: page.content,
-      contentHash: page.contentHash,
-      domain: page.domain,
-      tags: page.tags,
-      revision: page.revision,
-      status: page.status,
-    },
-    termIds,
-  };
+  const links = await termsForPages(pages.map((page) => page.id));
+  return pages.map((page) => ({ ...page, terms: links.get(page.id)! }));
 }
 
 export type WikiSlugConflict = { slugConflict: true };
 export type WikiRevisionConflict = { conflict: true; currentRevision: number | null };
+export type WikiPublishForbidden = { publishForbidden: true };
+export interface WikiUpdateGuard {
+  canPublish: boolean;
+  /** 편집을 시작한 리비전. 넘기면 그 뒤에 저장된 다른 사람의 수정을 덮지 않는다. */
+  expectedRevision?: number;
+}
 
 export async function createWikiPage(input: WikiPageInput, authorId: string | null, authorKeyId: string | null = null): Promise<WikiPageWithTerms | WikiSlugConflict> {
   const normalizedInput = normalizeInput(input);
@@ -301,7 +311,7 @@ export async function createWikiPage(input: WikiPageInput, authorId: string | nu
     await tx.insert(wikiPageRevisions).values({
       wikiPageId: created.id,
       revisionNumber: 1,
-      snapshot: snapshotOf(created, prepared.termIds),
+      snapshot: wikiPageSnapshot(created, prepared.termIds),
       message: "created",
       authorId,
       authorKeyId,
@@ -317,15 +327,23 @@ export async function createWikiPage(input: WikiPageInput, authorId: string | nu
   return { ...page, terms: await termsForPage(page.id) };
 }
 
-export async function updateWikiPage(id: string, patch: WikiPagePatch, authorId: string | null, authorKeyId: string | null = null): Promise<WikiPageWithTerms | WikiSlugConflict | WikiRevisionConflict | null> {
+export async function updateWikiPage(id: string, patch: WikiPagePatch, authorId: string | null, authorKeyId: string | null, guard: WikiUpdateGuard): Promise<WikiPageWithTerms | WikiSlugConflict | WikiRevisionConflict | WikiPublishForbidden | null> {
   const normalizedPatch = normalizePatch(patch);
-  let result: WikiPage | WikiSlugConflict | null;
+  let result: WikiPage | WikiSlugConflict | WikiRevisionConflict | WikiPublishForbidden | null;
   try {
     result = await getDb().transaction(async (tx) => {
       // 잠금 없이 읽으면 동시 PATCH 둘이 같은 revision+1을 계산해 wiki_page_revisions_unique에서
       // 한쪽이 23505로 500이 된다. 행을 잠가 두 번째 요청이 첫 번째 커밋 뒤의 revision을 보게 한다.
       const [current] = await tx.select().from(wikiPages).where(eq(wikiPages.id, id)).limit(1).for("update");
       if (!current) return null;
+      if (guard.expectedRevision !== undefined && guard.expectedRevision !== current.revision) {
+        return { conflict: true, currentRevision: current.revision } as const;
+      }
+      // 라우트의 권한 검사는 잠그기 전에 읽은 status를 본다. 그 사이 관리자가 공개하면 status를
+      // 보내지 않은 편집자의 수정이 승인 없이 공개본에 들어가므로 잠근 행으로 다시 확인한다.
+      if (!canSaveWikiPage(guard.canPublish, current.status, normalizedPatch.status)) {
+        return { publishForbidden: true } as const;
+      }
       if (normalizedPatch.slug !== undefined && normalizedPatch.slug !== current.slug && await slugTaken(normalizedPatch.slug, id, tx)) {
         return { slugConflict: true } as const;
       }
@@ -349,7 +367,9 @@ export async function updateWikiPage(id: string, patch: WikiPagePatch, authorId:
         || JSON.stringify(next.domain) !== JSON.stringify(current.domain)
         || JSON.stringify(next.tags) !== JSON.stringify(current.tags)
         || JSON.stringify(next.termIds) !== JSON.stringify(currentTerms.map((row) => row.termId));
-      const revision = changed ? current.revision + 1 : current.revision;
+      // 바뀐 것이 없으면 쓰지 않는다. 쓰면 최근 수정 목록의 순서와 마지막 수정자만 바뀐다.
+      if (!changed) return current;
+      const revision = current.revision + 1;
       const [updated] = await tx.update(wikiPages).set({
         slug: next.slug,
         title: next.title,
@@ -367,23 +387,21 @@ export async function updateWikiPage(id: string, patch: WikiPagePatch, authorId:
         reviewedAt: next.status === "published" ? new Date() : null,
       }).where(eq(wikiPages.id, id)).returning();
       if (!updated) return null;
-      if (changed) {
-        await tx.delete(wikiPageTerms).where(eq(wikiPageTerms.wikiPageId, id));
-        if (next.termIds.length > 0) {
-          await tx.insert(wikiPageTerms).values(next.termIds.map((termId) => ({
-            wikiPageId: id,
-            termId,
-          })));
-        }
-        await tx.insert(wikiPageRevisions).values({
+      await tx.delete(wikiPageTerms).where(eq(wikiPageTerms.wikiPageId, id));
+      if (next.termIds.length > 0) {
+        await tx.insert(wikiPageTerms).values(next.termIds.map((termId) => ({
           wikiPageId: id,
-          revisionNumber: revision,
-          snapshot: snapshotOf(updated, next.termIds),
-          message: next.status !== current.status ? `status:${next.status}` : "updated",
-          authorId,
-          authorKeyId,
-        });
+          termId,
+        })));
       }
+      await tx.insert(wikiPageRevisions).values({
+        wikiPageId: id,
+        revisionNumber: revision,
+        snapshot: wikiPageSnapshot(updated, next.termIds),
+        message: next.status !== current.status ? `status:${next.status}` : "updated",
+        authorId,
+        authorKeyId,
+      });
       await queueWikiIndex(tx, updated.id, updated.revision);
       return updated;
     });
@@ -397,12 +415,12 @@ export async function updateWikiPage(id: string, patch: WikiPagePatch, authorId:
     throw error;
   }
   if (!result) return null;
-  if ("slugConflict" in result) return result;
+  if ("slugConflict" in result || "conflict" in result || "publishForbidden" in result) return result;
   scheduleWikiRagIndexing(2);
   return { ...result, terms: await termsForPage(result.id) };
 }
 
-export function toWikiPageWire(page: WikiPageWithTerms, includeContent = false) {
+export function toWikiPageWire(page: WikiPageSummary & { content?: string }, includeContent = false) {
   return {
     id: page.id,
     slug: page.slug,

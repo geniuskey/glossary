@@ -5,9 +5,11 @@ import {
   businessCategories,
   classificationReviewSuggestions,
   domains,
+  notifications,
   surfaceKeys,
   syncEntities,
   syncSources,
+  termComments,
   termRelations,
   termRevisions,
   termSlugAliases,
@@ -23,6 +25,7 @@ import { extractAttachmentHashes } from "@/lib/attachments/refs";
 import { getDb } from "@/lib/db";
 import { queueRagIndex } from "@/lib/rag/indexer";
 import { queueWikiIndex } from "@/lib/rag/wiki-indexer";
+import { moveDocumentDomain, recordCatalogChanges } from "@/lib/terms/catalog-revisions";
 import { completionStatus } from "@/lib/terms/completion";
 import { brokenMergeIds, deleteTermsWithMergedSources } from "@/lib/terms/merge-integrity";
 import { firstUnusedDomainColor } from "@/lib/terms/domain-colors";
@@ -30,6 +33,7 @@ import { domainLabelKey } from "@/lib/terms/domain-label";
 import { normalizeTags } from "@/lib/terms/tags";
 import { DEFAULT_TERM_QUALITY } from "@/lib/workspace/term-quality-values";
 import { wikiContentHash } from "@/lib/wiki/content-hash";
+import { wikiPageSnapshot } from "@/lib/wiki/snapshot";
 import {
   businessCategoryContentHash,
   domainContentHash,
@@ -217,6 +221,12 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         report.attachmentsAdded += inserted.length;
       }
 
+      const [qualityRow] = await tx.select({
+        definitionMinChars: workspaceSettings.definitionMinChars,
+        bodyMinChars: workspaceSettings.bodyMinChars,
+      }).from(workspaceSettings).where(eq(workspaceSettings.id, "default"));
+      const quality = qualityRow ?? DEFAULT_TERM_QUALITY;
+
       // ---- 도메인: 용어는 도메인을 "이름"으로 들고 있다. 같은 이름이 이미 있으면 키가 달라도 같은 도메인이다.
       const localDomains = await tx.select().from(domains);
       for (const incoming of bundle.data.domains) {
@@ -242,9 +252,21 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
           await tx.update(domains).set({ ...next, updatedAt: new Date() }).where(eq(domains.key, byKey.key));
           // 관리자 화면의 이름 변경(updateDomain)과 같은 규칙: 이 서버에서만 만든 용어도 새 이름을 따라간다.
           if (next.label !== byKey.label) {
-            await tx.update(terms)
+            const message = `도메인 이름 변경 · ${byKey.label}`;
+            const changed = await tx.update(terms)
               .set({ domain: sql`array_replace(${terms.domain}, ${byKey.label}, ${next.label})` })
-              .where(sql`${terms.domain} @> array[${byKey.label}]::text[]`);
+              .where(sql`${terms.domain} @> array[${byKey.label}]::text[]`)
+              .returning({ id: terms.id });
+            // 이 이름 변경은 출처에서 온 것이다. 추적 리비전을 함께 올리지 않으면 손대지 않은
+            // 용어가 "이 서버에서 고친 것"으로 보여 이후 동기화에서 건너뛰어진다.
+            const advance = (entityType: EntityType, revisions: Map<string, number>) => {
+              for (const [id, revision] of revisions) {
+                const entry = tracked.get(`${entityType}:${id}`);
+                if (entry?.localRevision === revision - 1) track(entityType, id, entry.contentHash, revision);
+              }
+            };
+            advance("term", await recordCatalogChanges(tx, changed, message, quality));
+            advance("wiki_page", await moveDocumentDomain(tx, byKey.label, next.label, message));
           }
           Object.assign(byKey, next);
           report.counts.domains.updated += 1;
@@ -366,12 +388,6 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
       }
 
       // ---- 용어
-      const [qualityRow] = await tx.select({
-        definitionMinChars: workspaceSettings.definitionMinChars,
-        bodyMinChars: workspaceSettings.bodyMinChars,
-      }).from(workspaceSettings).where(eq(workspaceSettings.id, "default"));
-      const quality = qualityRow ?? DEFAULT_TERM_QUALITY;
-
       const slugOwner = new Map((await tx.select({ id: terms.id, slug: terms.slug }).from(terms)).map((row) => [row.slug, row.id]));
       const aliasOwner = new Map((await tx.select({ slug: termSlugAliases.slug, termId: termSlugAliases.termId }).from(termSlugAliases)).map((row) => [row.slug, row.termId]));
       const incomingTermIds = bundle.data.terms.map((t) => t.id);
@@ -537,6 +553,26 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         issue("conflicts", { type: "term", id: broken, label: termLabel(released!), reason: "병합 대상이 이 서버에 없거나 병합이 순환해 병합 표시를 풀었습니다. 중복이면 다시 병합해 주세요." });
       }
 
+      // 병합된 용어의 화면은 대표 용어로 넘어가므로, 이 서버에서 단 댓글과 알림도 따라가지
+      // 않으면 어디서도 보이지 않는다(mergeTerms와 같은 규칙).
+      for (const batch of chunks(incomingTermIds)) {
+        const merged = await tx.execute<{ id: string; destination: string }>(sql`
+          with recursive chain(id, target) as (
+            select ${terms.id}, ${terms.replacedById} from ${terms}
+            where ${inArray(terms.id, batch)} and ${terms.replacedById} is not null
+            union
+            select chain.id, next.replaced_by_id from chain join terms next on next.id = chain.target
+            where next.replaced_by_id is not null
+          )
+          select chain.id, chain.target as destination from chain
+          join terms final on final.id = chain.target and final.replaced_by_id is null
+        `);
+        for (const row of merged) {
+          await tx.update(termComments).set({ termId: row.destination }).where(eq(termComments.termId, row.id));
+          await tx.update(notifications).set({ termId: row.destination }).where(eq(notifications.termId, row.id));
+        }
+      }
+
       // ---- 위키
       const existingTermIds = new Set((await tx.select({ id: terms.id }).from(terms)).map((row) => row.id));
       const wikiSlugOwner = new Map((await tx.select({ id: wikiPages.id, slug: wikiPages.slug }).from(wikiPages)).map((row) => [row.slug, row.id]));
@@ -606,7 +642,7 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
           await tx.insert(wikiPageRevisions).values({
             wikiPageId: incoming.id,
             revisionNumber: revision,
-            snapshot: wikiSnapshot(updated!, termIds),
+            snapshot: wikiPageSnapshot(updated!, termIds),
             message: syncMessage(bundle, incoming.sourceRevision),
           });
           await queueWikiIndex(tx, incoming.id, revision);
@@ -646,7 +682,7 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
         await tx.insert(wikiPageRevisions).values({
           wikiPageId: incoming.id,
           revisionNumber: 1,
-          snapshot: wikiSnapshot(created!, termIds),
+          snapshot: wikiPageSnapshot(created!, termIds),
           message: syncMessage(bundle, incoming.sourceRevision),
         });
         await queueWikiIndex(tx, incoming.id, 1);
@@ -798,25 +834,6 @@ export async function applySyncBundle(bundle: SyncBundle, options: SyncImportOpt
 
 function syncMessage(bundle: SyncBundle, sourceRevision: number): string {
   return `sync: ${bundle.source.label} r${sourceRevision}`;
-}
-
-function wikiSnapshot(page: typeof wikiPages.$inferSelect, termIds: string[]) {
-  return {
-    page: {
-      id: page.id,
-      slug: page.slug,
-      title: page.title,
-      summary: page.summary,
-      sourceUrl: page.sourceUrl,
-      content: page.content,
-      contentHash: page.contentHash,
-      domain: page.domain,
-      tags: page.tags,
-      revision: page.revision,
-      status: page.status,
-    },
-    termIds,
-  };
 }
 
 async function writeTermChildren(
