@@ -6,6 +6,7 @@ import { loadAiConfig, publicAiConfig } from "@/lib/ai/config";
 import { listBusinessCategories } from "@/lib/terms/categories";
 import { countFieldGaps, filterClassificationReviewCandidates, listClassificationReviewCandidates, type ClassificationReviewKind } from "@/lib/terms/classification-review";
 import { listDomains } from "@/lib/terms/domains";
+import { listParentheticalCandidates } from "@/lib/terms/parenthetical-review";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listDefinitionReviewCandidates } from "@/lib/ai/definition-review";
 import { IDENTITY_REVIEW_PAGE_SIZE, listIdentityReviewCandidatePage } from "@/lib/ai/identity-review";
@@ -13,13 +14,14 @@ import { HelpTip } from "@/components/help-tip";
 import { ClassificationReviewPanel } from "../classification-review-panel";
 import { DefinitionReviewPanel } from "../definition-review-panel";
 import { IdentityReviewPanel, type IdentityReviewView } from "../identity-review-panel";
+import { ParentheticalReviewPanel } from "../parenthetical-review-panel";
 
 export const metadata: Metadata = {
   title: "항목별 보완",
   description: "대표 표기·확장명·추가 표기와 한줄 정의·분류를 AI와 함께 정비합니다.",
 };
 
-type FieldKey = "identity" | "definition" | "domain" | "category";
+type FieldKey = "identity" | "parenthetical" | "definition" | "domain" | "category";
 const DEFINITION_REVIEW_PAGE_SIZE = 20;
 const CLASSIFICATION_REVIEW_PAGE_SIZE = 40;
 
@@ -36,6 +38,13 @@ const FIELD_ITEMS: ReadonlyArray<{
     summary: "대표명·확장명·별칭·약어 정리",
     help: "표기 언어·중복·잘못된 표기 종류를 찾고, 도메인 문맥으로 보완할 수 있는 대표명·확장명·별칭을 AI 제안으로 승인합니다.",
     href: "/contribute/fields?field=identity",
+  },
+  {
+    key: "parenthetical",
+    label: "괄호 표기",
+    summary: "이름 속 괄호를 별칭으로 분리",
+    help: "‘개구수(NA)’처럼 괄호가 든 대표 표기를 이름과 별칭으로 나눕니다. AI를 쓰지 않으며, 여러 용어를 골라 한 번에 승인할 수 있습니다.",
+    href: "/contribute/fields?field=parenthetical",
   },
   {
     key: "definition",
@@ -65,7 +74,7 @@ function scalar(params: Record<string, string | string[] | undefined>, key: stri
 }
 
 function parseField(value: string): FieldKey | undefined {
-  return value === "identity" || value === "definition" || value === "domain" || value === "category" ? value : undefined;
+  return value === "identity" || value === "parenthetical" || value === "definition" || value === "domain" || value === "category" ? value : undefined;
 }
 
 function parsePositivePage(value: string): number {
@@ -89,11 +98,12 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
   const identityView = parseIdentityView(scalar(params, "view"));
   const classificationKind: ClassificationReviewKind | undefined = field === "domain" ? "domain" : field === "category" ? "category" : undefined;
   const selectedField = field ? FIELD_ITEMS.find((item) => item.key === field) : undefined;
-  const [storedAi, identityPage, definitionRows, classificationCandidates, categories, domains] = await Promise.all([
+  const [storedAi, identityPage, parenthetical, definitionRows, classificationCandidates, categories, domains] = await Promise.all([
     loadAiConfig(),
     field === "identity"
       ? listIdentityReviewCandidatePage(IDENTITY_REVIEW_PAGE_SIZE, query, user.id, (page - 1) * IDENTITY_REVIEW_PAGE_SIZE)
       : Promise.resolve({ candidates: [], hasNextPage: false }),
+    field === "parenthetical" ? listParentheticalCandidates() : Promise.resolve({ items: [], total: 0 }),
     field === "definition" ? listDefinitionReviewCandidates(DEFINITION_REVIEW_PAGE_SIZE + 1, user.id, (page - 1) * DEFINITION_REVIEW_PAGE_SIZE) : Promise.resolve([]),
     classificationKind ? listClassificationReviewCandidates(classificationKind, CLASSIFICATION_REVIEW_PAGE_SIZE + 1, query, (page - 1) * CLASSIFICATION_REVIEW_PAGE_SIZE) : Promise.resolve([]),
     classificationKind ? listBusinessCategories() : Promise.resolve([]),
@@ -139,6 +149,12 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
               hasNextPage={identityPage.hasNextPage}
               aiAvailable={aiAvailable}
             />
+          ) : field === "parenthetical" ? (
+            <ParentheticalReviewPanel
+              key={parenthetical.items.map((item) => `${item.id}:${item.revision}`).join()}
+              initialCandidates={parenthetical.items}
+              total={parenthetical.total}
+            />
           ) : field === "definition" ? (
             <>
               <DefinitionReviewPanel key={page} initialCandidates={definitionCandidates} aiAvailable={aiAvailable} />
@@ -167,10 +183,15 @@ export default async function FieldCompletionPage({ searchParams }: { searchPara
           </nav>}
         </section>
       ) : (
-        <FieldOverview gaps={await countFieldGaps()} />
+        <FieldOverview gaps={await loadGaps()} />
       )}
     </AppShell>
   );
+}
+
+async function loadGaps(): Promise<Partial<Record<FieldKey, number>>> {
+  const [fields, parenthetical] = await Promise.all([countFieldGaps(), listParentheticalCandidates(0)]);
+  return { ...fields, parenthetical: parenthetical.total };
 }
 
 function tabClass(active: boolean): string {
@@ -194,7 +215,7 @@ function FieldOverview({ gaps }: { gaps: Partial<Record<FieldKey, number>> }) {
         </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {FIELD_ITEMS.map((item, index) => {
           const gap = gaps[item.key];
           return (

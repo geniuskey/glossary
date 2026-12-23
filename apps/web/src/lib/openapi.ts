@@ -1712,6 +1712,56 @@ export const openApiSpec = {
         },
       },
     },
+    "/contributions/parenthetical-names": {
+      patch: {
+        summary: "괄호가 든 대표 표기를 이름과 별칭으로 일괄 분리",
+        description: "`개구수(NA)` 같은 nameEn·nameKo에서 괄호를 떼고 요청한 표기를 별칭이나 약어로 추가합니다. 새 이름은 서버가 현재 값에서 계산합니다. 용어마다 따로 저장하므로 일부가 실패해도 200이며, 결과는 항목별 ok로 확인합니다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object",
+          required: ["items"],
+          additionalProperties: false,
+          properties: { items: { type: "array", minItems: 1, maxItems: 100, description: "termId는 중복될 수 없습니다.", items: {
+            type: "object",
+            required: ["termId", "expectedRevision", "aliases"],
+            additionalProperties: false,
+            properties: {
+              termId: { type: "string", format: "uuid" },
+              expectedRevision: { type: "integer", minimum: 1 },
+              aliases: { type: "array", maxItems: 4, description: "추가할 표기. 비우면 이름만 정리합니다.", items: {
+                type: "object",
+                required: ["text", "kind"],
+                additionalProperties: false,
+                properties: { text: { type: "string", minLength: 1, maxLength: 500 }, kind: { type: "string", enum: ["alias", "abbreviation"] } },
+              } },
+            },
+          } } },
+        } } } },
+        responses: {
+          "200": json("{ results }: 항목별 termId, ok와 revision 또는 error(code, message)", { type: "object" }),
+          "400": errorResponse("validation_failed"),
+          "401": errorResponse("unauthorized"),
+        },
+      },
+      delete: {
+        summary: "괄호를 이름의 일부로 유지",
+        description: "용어 값과 리비전은 바꾸지 않고 정리 목록에서만 뺍니다. 이름이 바뀌기 전까지 유지됩니다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object",
+          required: ["termId", "expectedRevision"],
+          additionalProperties: false,
+          properties: { termId: { type: "string", format: "uuid" }, expectedRevision: { type: "integer", minimum: 1 } },
+        } } } },
+        responses: {
+          "204": { description: "괄호 유지로 기록됨" },
+          "400": errorResponse("validation_failed"),
+          "401": errorResponse("unauthorized"),
+          "404": errorResponse("term_not_found"),
+          "409": errorResponse("revision_conflict"),
+        },
+      },
+    },
     "/contributions/suggestion-dispositions": {
       post: {
         summary: "AI 제안의 공용 숨김·보류 또는 개인 저장 상태 기록",

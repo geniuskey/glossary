@@ -23,7 +23,8 @@ export interface SuggestionSnapshot {
 export interface SuggestionDispositionInput {
   termId: string;
   revision: number;
-  feature: AiSuggestionFeature;
+  // 괄호 표기 정리는 AI 제안이 아니고 전용 API로만 기록하므로 공개 목록에는 넣지 않는다.
+  feature: AiSuggestionFeature | "parenthetical";
   suggestionId: string;
   generatorVersion: number;
   disposition: AiSuggestionDisposition;

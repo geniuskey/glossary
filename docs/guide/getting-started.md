@@ -229,6 +229,7 @@ RAG 연결은 이 흐름에 필요하지 않으며, 기본 사용을 확인한 �
 | `/contribute?tab=duplicates` | 중복 후보 검토 — 후보 쌍 비교·병합·분리·보류 |
 | `/contribute?tab=queue` | AI 작업 링크 — 검토 필요·대기·처리·실패 상태 |
 | `/contribute/fields` | 항목별 보완 — 한줄 정의·도메인·업무 분류 작업 선택 |
+| `/contribute/fields?field=parenthetical` | 항목별 보완: 괄호 표기 — 이름 속 괄호를 별칭으로 일괄 분리 |
 | `/contribute/fields?field=definition` | 항목별 보완: 한줄 정의 — 본문 근거와 LLM 제안 표 |
 | `/contribute/fields?field=domain` | 항목별 보완: 도메인 — 도메인이 비어 있는 용어 분류 |
 | `/contribute/fields?field=category` | 항목별 보완: 업무 분류 — 업무 분류가 비어 있는 용어 분류 |

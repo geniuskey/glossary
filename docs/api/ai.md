@@ -278,6 +278,34 @@ AI 관계 제안을 승인하거나 거절한다.
 세 엔드포인트 모두 다른 사람이 먼저 용어를 수정했거나 표기 충돌이 생기면 `409`를 반환한다.
 AI 연결이 꺼져 있으면 생성 요청은 `503`, 공급자·JSON 해석 오류는 `502`다.
 
+## 괄호 표기 정리
+
+AI를 쓰지 않는 규칙 기반 작업이다. 두 요청 모두 로그인 세션 또는 `write` API Key가 필요하다.
+
+### `PATCH /contributions/parenthetical-names`
+
+`개구수(NA)`처럼 괄호가 든 `nameEn`·`nameKo`에서 괄호를 떼고, 보낸 표기를 별칭이나 약어로
+추가한다. 새 이름은 서버가 현재 값에서 계산한다. 한 번에 100개까지 보낸다.
+
+```json
+{
+  "items": [{
+    "termId": "00000000-0000-4000-8000-000000000001",
+    "expectedRevision": 3,
+    "aliases": [{ "text": "NA", "kind": "abbreviation" }]
+  }]
+}
+```
+
+용어마다 따로 저장하므로 일부가 실패해도 응답은 `200`이다. `results`의 항목별 `ok`를 확인하고,
+실패한 항목은 `error.code`(`revision_conflict`, `term_not_found`, `validation_failed`)로 구분한다.
+`aliases`를 비우면 이름만 정리한다.
+
+### `DELETE /contributions/parenthetical-names`
+
+괄호가 이름의 일부라고 기록해 정리 목록에서 뺀다. `termId`와 `expectedRevision`을 보낸다. 용어 값과
+리비전은 바뀌지 않으며, 이름이 바뀌면 다시 목록에 나온다.
+
 ## AI 제안 상태
 
 ### `POST /contributions/suggestion-dispositions`

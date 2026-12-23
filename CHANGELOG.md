@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+### Added
+
+- ‘항목별 보완’에 **괄호 표기**를 추가했다. `개구수(NA)`처럼 괄호가 든 대표 표기를 이름과 별칭·약어로
+  나누고, 여러 용어를 골라 한 번에 승인한다. 확실한 것만 미리 선택하며, 다른 용어와 겹치는 표기를
+  알려 준다. API로는 `PATCH /contributions/parenthetical-names`를 쓴다.
+
 ## 0.4.1 — 2026-12-23
 
 마이그레이션은 없다. `0.4.0-worker` 이미지는 시작 직후 `Dynamic require of "node:assert" is not
