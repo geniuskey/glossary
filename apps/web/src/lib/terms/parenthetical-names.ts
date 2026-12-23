@@ -74,8 +74,8 @@ export function remainingExplicitSurfaces(
 /**
  * 괄호가 든 대표 표기를 이름과 별칭으로 나누는 변경안.
  *
- * 괄호 안을 별칭으로만 더하고 대표명을 그대로 두면 안 된다. `개구수(NA)`가 표준 표기로 남아,
- * 문서 점검이 본문의 "개구수"를 비표준으로 보고 `개구수(NA)`로 고치라고 제안한다.
+ * 괄호 안만 별칭으로 더하고 대표명을 그대로 두면 안 된다. 등록된 표기가 `개구수(NA)`와 `NA`뿐이라
+ * 문서 점검과 표기 조회가 본문의 "개구수"를 이 용어로 알아보지 못한다.
  */
 export function planParentheticalNames(names: CanonicalNames, surfaces: readonly StoredSurface[]): ParentheticalPlan | null {
   const changes: ParentheticalNameChange[] = [];

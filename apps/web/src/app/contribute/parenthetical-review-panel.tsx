@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { ParentheticalAliasKind } from "@/lib/terms/parenthetical-names";
 import type { ParentheticalCandidate } from "@/lib/terms/parenthetical-review";
 import { TERM_NAME_MAX } from "@/lib/terms/limits";
 import { cx, josa } from "@/lib/ui/format";
+import { ReviewGroup } from "./review-group";
 
 type AliasDraft = { text: string; kind: ParentheticalAliasKind | "skip" };
 type Message = { kind: "ok" | "bad"; text: string } | null;
@@ -136,7 +137,7 @@ export function ParentheticalReviewPanel({ initialCandidates, total }: { initial
       )}
 
       {groups.map((group) => group.items.length > 0 && (
-        <CandidateGroup key={group.key} title={group.title} description={group.description} count={group.items.length}
+        <ReviewGroup key={group.key} title={group.title} description={group.description} count={group.items.length}
           allSelected={group.items.every((candidate) => selected.has(candidate.id))} disabled={busy}
           onToggleAll={(checked) => toggle(group.items.map((candidate) => candidate.id), checked)}>
           {group.items.map((candidate) => (
@@ -180,34 +181,8 @@ export function ParentheticalReviewPanel({ initialCandidates, total }: { initial
               </div>
             </li>
           ))}
-        </CandidateGroup>
+        </ReviewGroup>
       ))}
-    </section>
-  );
-}
-
-function CandidateGroup({ title, description, count, allSelected, disabled, onToggleAll, children }: {
-  title: string;
-  description: string;
-  count: number;
-  allSelected: boolean;
-  disabled: boolean;
-  onToggleAll: (checked: boolean) => void;
-  children: React.ReactNode;
-}) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId}>
-      <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 id={headingId} className="text-sm font-semibold text-ink">{title} <span className="font-mono text-xs text-ink-3">{count}</span></h3>
-          <p className="mt-0.5 text-xs text-ink-3">{description}</p>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-ink-2">
-          <input type="checkbox" checked={allSelected} disabled={disabled} onChange={(event) => onToggleAll(event.target.checked)} />모두 선택
-        </label>
-      </div>
-      <ul className="card divide-y divide-line">{children}</ul>
     </section>
   );
 }

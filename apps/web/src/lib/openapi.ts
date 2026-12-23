@@ -1712,6 +1712,74 @@ export const openApiSpec = {
         },
       },
     },
+    "/contributions/alias-suggestions": {
+      post: {
+        summary: "별칭이 없는 다음 용어 묶음에 AI 별칭 제안 받기",
+        description: "아직 묻지 않은 용어를 10개까지 골라 묻고 결과를 저장합니다. unasked가 0이 될 때까지 되풀이해 호출합니다. 제안은 승인 전까지 용어에 반영되지 않습니다. 진행 중인 요청이 있으면 그 결과를 함께 받습니다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        responses: {
+          "200": json("{ asked, unasked, items }: 물어본 용어 수, 남은 용어 수, 새 제안", { type: "object" }),
+          "401": errorResponse("unauthorized"),
+          "502": errorResponse("ai_provider_error"),
+          "503": errorResponse("ai_not_enabled"),
+        },
+      },
+      patch: {
+        summary: "AI 별칭 제안 일괄 승인",
+        description: "용어마다 따로 저장하므로 일부가 실패해도 200이며, 결과는 항목별 ok로 확인합니다. 한 용어의 별칭은 한 항목에 모읍니다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object",
+          required: ["items"],
+          additionalProperties: false,
+          properties: { items: { type: "array", minItems: 1, maxItems: 100, items: {
+            type: "object",
+            required: ["termId", "expectedRevision", "aliases"],
+            additionalProperties: false,
+            properties: {
+              termId: { type: "string", format: "uuid" },
+              expectedRevision: { type: "integer", minimum: 1 },
+              aliases: { type: "array", minItems: 1, maxItems: 10, items: {
+                type: "object",
+                required: ["proposal", "text", "kind"],
+                additionalProperties: false,
+                properties: {
+                  proposal: { type: "string", minLength: 1, maxLength: 500, description: "제안받은 원래 표기" },
+                  text: { type: "string", minLength: 1, maxLength: 500, description: "저장할 표기" },
+                  kind: { type: "string", enum: ["alias", "abbreviation"] },
+                },
+              } },
+            },
+          } } },
+        } } } },
+        responses: {
+          "200": json("{ results }: 항목별 termId, ok와 revision 또는 error(code, message)", { type: "object" }),
+          "400": errorResponse("validation_failed"),
+          "401": errorResponse("unauthorized"),
+        },
+      },
+      delete: {
+        summary: "AI 별칭 제안 제외",
+        description: "용어 값과 리비전은 바뀌지 않으며, 제외한 표기는 같은 용어에 다시 제안하지 않습니다.",
+        security: [{ sessionCookie: [] }, { apiKey: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object",
+          required: ["items"],
+          additionalProperties: false,
+          properties: { items: { type: "array", minItems: 1, maxItems: 100, items: {
+            type: "object",
+            required: ["termId", "texts"],
+            additionalProperties: false,
+            properties: { termId: { type: "string", format: "uuid" }, texts: { type: "array", minItems: 1, maxItems: 10, items: { type: "string", minLength: 1, maxLength: 500 } } },
+          } } },
+        } } } },
+        responses: {
+          "204": { description: "제외됨" },
+          "400": errorResponse("validation_failed"),
+          "401": errorResponse("unauthorized"),
+        },
+      },
+    },
     "/contributions/parenthetical-names": {
       patch: {
         summary: "괄호가 든 대표 표기를 이름과 별칭으로 일괄 분리",

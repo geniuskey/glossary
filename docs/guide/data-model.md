@@ -98,7 +98,7 @@
 
 | 검증 | 판정 조건 |
 |---|---|
-| 비표준 표기 교정 | `surface.kind`가 `alias`/`discouraged` → 해당 Term의 canonical 제안 |
+| 비표준 표기 교정 | `surface.kind`가 `discouraged` → 해당 Term의 canonical 제안. `alias`는 인정된 표기라 지적하지 않는다 |
 | 금지어·폐기어 | `kind='forbidden'` 또는 `Term.status`가 `deprecated`/`forbidden` → `replaced_by` 제안 |
 | 동음이의 경고 | 같은 정규화 키가 서로 다른 Term 2개 이상에 연결 → domain과 함께 제시 |
 

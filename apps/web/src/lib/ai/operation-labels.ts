@@ -4,6 +4,7 @@
  * 과거 기록과 새 기록이 같은 작업인데 다른 행으로 집계된다.
  */
 const OPERATION_LABEL: Record<string, string> = {
+  "agent.alias-suggestions": "별칭 제안",
   "agent.definition": "한줄 정의 제안",
   "agent.duplicate": "중복 용어 판정",
   "agent.edit-review": "수정 제안 검토",

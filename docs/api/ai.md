@@ -278,6 +278,37 @@ AI 관계 제안을 승인하거나 거절한다.
 세 엔드포인트 모두 다른 사람이 먼저 용어를 수정했거나 표기 충돌이 생기면 `409`를 반환한다.
 AI 연결이 꺼져 있으면 생성 요청은 `503`, 공급자·JSON 해석 오류는 `502`다.
 
+## 별칭 제안
+
+모두 로그인 세션 또는 `write` API Key가 필요하다.
+
+### `POST /contributions/alias-suggestions`
+
+본문 없이 호출한다. 별칭이 없고 아직 묻지 않은 용어를 10개까지 골라 AI에 묻고 결과를 저장한다. 응답의
+`unasked`가 0이 될 때까지 되풀이해 호출한다. `items`의 `text`, `kind`, `confidence`, `revision`을
+승인할 때 쓴다. AI 연결이 꺼져 있으면 `503`, 공급자·JSON 해석 오류는 `502`다.
+
+### `PATCH /contributions/alias-suggestions`
+
+제안을 별칭이나 약어로 저장한다. 한 용어의 별칭은 한 항목에 모으고, 한 번에 용어 100개까지 보낸다.
+`proposal`은 제안받은 표기, `text`는 저장할 표기다. 용어마다 따로 저장하므로 일부가 실패해도 `200`이며
+`results`의 항목별 `ok`를 확인한다.
+
+```json
+{
+  "items": [{
+    "termId": "00000000-0000-4000-8000-000000000001",
+    "expectedRevision": 3,
+    "aliases": [{ "proposal": "노이즈", "text": "노이즈", "kind": "alias" }]
+  }]
+}
+```
+
+### `DELETE /contributions/alias-suggestions`
+
+`{ "items": [{ "termId": "…", "texts": ["소성"] }] }`로 제안을 제외한다. 용어는 바뀌지 않으며 같은
+표기를 다시 제안하지 않는다.
+
 ## 괄호 표기 정리
 
 AI를 쓰지 않는 규칙 기반 작업이다. 두 요청 모두 로그인 세션 또는 `write` API Key가 필요하다.

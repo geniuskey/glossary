@@ -151,6 +151,27 @@ export const classificationReviewSuggestions = pgTable(
   }),
 );
 
+/**
+ * AI가 제안한 별칭·약어. 행이 있으면 그 이름으로 이미 물어본 용어다 — 제안이 없었다는 결과도 남겨야
+ * 같은 용어를 되풀이해 묻지 않는다. 리비전 대신 이름에서 만든 키로 유효성을 가른다. 별칭 하나를 승인하거나
+ * 본문을 고쳐 리비전이 올라가도 나머지 제안은 그대로 쓸 수 있고, 이름이 바뀌면 다시 묻는다.
+ */
+export const aliasSuggestions = pgTable(
+  "alias_suggestions",
+  {
+    termId: uuid("term_id").primaryKey().references(() => terms.id, { onDelete: "cascade" }),
+    nameKey: text("name_key").notNull(),
+    generatorVersion: integer("generator_version").notNull().default(1),
+    pending: jsonb("pending").$type<unknown>().notNull().default(sql`'[]'::jsonb`),
+    // 사람이 제외한 표기의 norm_loose. 다시 물어도 같은 제안을 되살리지 않는다.
+    rejected: text("rejected").array().notNull().default(sql`array[]::text[]`),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    positiveGenerator: check("alias_suggestions_positive_generator", sql`${t.generatorVersion} > 0`),
+  }),
+);
+
 /** 자동·수동 AI 검토 요청의 현재 상태. 용어마다 최신 리비전 한 건만 관리한다. */
 export const aiReviewQueue = pgTable(
   "ai_review_queue",

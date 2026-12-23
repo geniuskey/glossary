@@ -5,7 +5,7 @@ import { isResponse, requireAuth } from "@/lib/auth/require";
 import { PARENTHETICAL_ALIAS_KINDS } from "@/lib/terms/parenthetical-names";
 import { applyParentheticalName, dismissParentheticalName, PARENTHETICAL_PAGE_SIZE } from "@/lib/terms/parenthetical-review";
 import { surfaceInputSchema } from "@/lib/terms/schema";
-import type { UpdateTermResult } from "@/lib/terms/update";
+import { updateFailure } from "@/lib/terms/update-failure";
 
 const ALLOWED_METHODS = ["PATCH", "DELETE"];
 const { GET, POST, PUT, OPTIONS } = methodStubs(ALLOWED_METHODS);
@@ -25,14 +25,6 @@ const applySchema = z.object({
   { message: "같은 용어를 한 번에 두 번 정리할 수 없습니다.", path: ["items"] },
 );
 
-function failure(result: UpdateTermResult): { code: string; message: string } | null {
-  if ("notFound" in result) return { code: "term_not_found", message: "용어를 찾을 수 없습니다." };
-  if ("conflict" in result) return { code: "revision_conflict", message: "다른 사람이 먼저 수정했습니다. 새로고침한 뒤 다시 확인해 주세요." };
-  if ("invalid" in result) return { code: "validation_failed", message: result.issues.join(" ") };
-  if ("slugConflict" in result) return { code: "operation_conflict", message: "URL 충돌을 먼저 해결해 주세요." };
-  return null;
-}
-
 /** 용어마다 따로 저장한다. 하나가 충돌했다고 사람이 확인한 나머지까지 되돌리지 않는다. */
 export const PATCH = withApiErrors(async (request: Request) => {
   const auth = await requireAuth(request, "write");
@@ -47,7 +39,7 @@ export const PATCH = withApiErrors(async (request: Request) => {
       authorId: auth.kind === "user" ? auth.user.id : null,
       authorKeyId: auth.kind === "key" ? auth.keyId : null,
     });
-    const error = failure(result);
+    const error = updateFailure(result);
     if (error || !("term" in result)) {
       results.push({ termId: item.termId, ok: false, error });
       continue;
