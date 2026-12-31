@@ -156,7 +156,7 @@ apps/web/          Next.js 16 App Router — UI + API 라우트 + zod 스키마 
 packages/db/       Drizzle 스키마 + 마이그레이션 + 쿼리
 packages/engine/   순수 TS — 표기 정규화·문서 매칭·검증 규칙
 docs/              VitePress 문서 사이트
-scripts/           init-db.sql, backup.sh, restore.sh
+scripts/           init-db.sql, backup.sh, restore.sh, prune-images.sh
 ```
 
 의존 방향은 `web → db → engine` 한 방향이다. `engine`은 아무것도 의존하지 않는다.
@@ -212,17 +212,23 @@ Docker Hub에는 웹 앱, 마이그레이터, RAG 워커를 같은 저장소의 
 IMAGE=euiyun/glossary
 VERSION=0.4.1
 
-docker build --build-arg APP_VERSION="$VERSION" --target app -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
-docker build --build-arg APP_VERSION="$VERSION" --target migrator -t "$IMAGE:$VERSION-migrator" -t "$IMAGE:latest-migrator" .
-docker build --build-arg APP_VERSION="$VERSION" --target worker -t "$IMAGE:$VERSION-worker" -t "$IMAGE:latest-worker" .
+docker build --build-arg APP_VERSION="$VERSION" --target app -t "${IMAGE}:$VERSION" -t "${IMAGE}:latest" .
+docker build --build-arg APP_VERSION="$VERSION" --target migrator -t "${IMAGE}:$VERSION-migrator" -t "${IMAGE}:latest-migrator" .
+docker build --build-arg APP_VERSION="$VERSION" --target worker -t "${IMAGE}:$VERSION-worker" -t "${IMAGE}:latest-worker" .
 
-docker push "$IMAGE:$VERSION"
-docker push "$IMAGE:$VERSION-migrator"
-docker push "$IMAGE:$VERSION-worker"
-docker push "$IMAGE:latest"
-docker push "$IMAGE:latest-migrator"
-docker push "$IMAGE:latest-worker"
+docker push "${IMAGE}:$VERSION"
+docker push "${IMAGE}:$VERSION-migrator"
+docker push "${IMAGE}:$VERSION-worker"
+docker push "${IMAGE}:latest"
+docker push "${IMAGE}:latest-migrator"
+docker push "${IMAGE}:latest-worker"
+
+# 로컬에 쌓인 옛 버전 이미지를 지운다 (최신 2개 버전 유지)
+scripts/prune-images.sh
 ```
+
+`${IMAGE}`의 중괄호를 빼지 않는다. zsh는 `$IMAGE:latest`의 `:l`을 소문자 변환으로 읽어
+`euiyun/glossaryatest`라는 이미지를 만든다.
 
 사내 서버에서는 소스 빌드 없이 `docker-compose.hub.yml`을 사용한다. 운영에서는
 `latest`보다 앱·마이그레이터·RAG 워커를 모두 같은 버전으로 고정하는 편이 안전하다.
